@@ -131,4 +131,6 @@
     <string name="voice_search_mic_denied">Microphone permission denied</string>
     <string name="shorts_fullscreen">Fullscreen Short</string>
     <string name="shorts_exit_fullscreen">Exit fullscreen</string>
+    <string name="toggle_lock_shorts_fs_title">Lock Shorts Fullscreen</string>
+    <string name="toggle_lock_shorts_fs_desc">Keep fullscreen active when scrolling to the next Short</string>
 </resources>

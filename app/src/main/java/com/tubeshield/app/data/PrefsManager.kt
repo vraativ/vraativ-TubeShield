@@ -42,6 +42,7 @@ class PrefsManager(context: Context) {
             sponsorBlockEnabled = prefs.getBoolean(KEY_SPONSOR_BLOCK_ENABLED, true),
             backgroundAudioEnabled = prefs.getBoolean(KEY_BACKGROUND_AUDIO_ENABLED, true),
             hideShorts = prefs.getBoolean(KEY_HIDE_SHORTS, false),
+            lockShortsFullscreen = prefs.getBoolean(KEY_LOCK_SHORTS_FULLSCREEN, true),
             darkModeEnabled = prefs.getBoolean(KEY_DARK_MODE_ENABLED, false),
             goldenThemeEnabled = prefs.getBoolean(KEY_GOLDEN_THEME_ENABLED, false),
             liquidGlassEnabled = prefs.getBoolean(KEY_LIQUID_GLASS_ENABLED, false),
@@ -74,6 +75,7 @@ class PrefsManager(context: Context) {
             .putBoolean(KEY_SPONSOR_BLOCK_ENABLED, settings.sponsorBlockEnabled)
             .putBoolean(KEY_BACKGROUND_AUDIO_ENABLED, settings.backgroundAudioEnabled)
             .putBoolean(KEY_HIDE_SHORTS, settings.hideShorts)
+            .putBoolean(KEY_LOCK_SHORTS_FULLSCREEN, settings.lockShortsFullscreen)
             .putBoolean(KEY_DARK_MODE_ENABLED, settings.darkModeEnabled)
             .putBoolean(KEY_GOLDEN_THEME_ENABLED, settings.goldenThemeEnabled)
             .putBoolean(KEY_LIQUID_GLASS_ENABLED, settings.liquidGlassEnabled)
@@ -242,6 +244,7 @@ class PrefsManager(context: Context) {
         private const val KEY_SPONSOR_BLOCK_ENABLED = "sponsor_block_enabled"
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "background_audio_enabled"
         private const val KEY_HIDE_SHORTS = "hide_shorts"
+        private const val KEY_LOCK_SHORTS_FULLSCREEN = "lock_shorts_fullscreen"
         private const val KEY_DARK_MODE_ENABLED = "dark_mode_enabled"
         private const val KEY_GOLDEN_THEME_ENABLED = "golden_theme_enabled"
         private const val KEY_LIQUID_GLASS_ENABLED = "liquid_glass_enabled"

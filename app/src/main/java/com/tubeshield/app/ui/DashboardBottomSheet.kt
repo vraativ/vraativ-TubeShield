@@ -239,6 +239,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         b.switchSponsorBlock.isChecked = settings.sponsorBlockEnabled
         b.switchBackgroundAudio.isChecked = settings.backgroundAudioEnabled
         b.switchHideShorts.isChecked = settings.hideShorts
+        b.switchLockShortsFullscreen.isChecked = settings.lockShortsFullscreen
         b.switchLoopVideo.isChecked = settings.loopVideoEnabled
         b.switchAnimations.isChecked = settings.animationsEnabled
         b.switchHaptics.isChecked = settings.hapticsEnabled
@@ -250,6 +251,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         b.switchSponsorBlock.isEnabled = masterOn
         b.switchBackgroundAudio.isEnabled = true
         b.switchHideShorts.isEnabled = true
+        b.switchLockShortsFullscreen.isEnabled = true
         b.switchLoopVideo.isEnabled = true
         b.switchAnimations.isEnabled = true
         b.switchHaptics.isEnabled = true
@@ -486,6 +488,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             b.switchSponsorBlock,
             b.switchBackgroundAudio,
             b.switchHideShorts,
+            b.switchLockShortsFullscreen,
             b.switchLoopVideo,
             b.switchAnimations,
             b.switchHaptics
@@ -550,6 +553,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             sponsorBlockEnabled = b.switchSponsorBlock.isChecked,
             backgroundAudioEnabled = b.switchBackgroundAudio.isChecked,
             hideShorts = b.switchHideShorts.isChecked,
+            lockShortsFullscreen = b.switchLockShortsFullscreen.isChecked,
             darkModeEnabled = b.toggleThemeMode.checkedButtonId != R.id.btnThemeLight,
             goldenThemeEnabled = b.toggleThemeMode.checkedButtonId == R.id.btnThemeGold,
             liquidGlassEnabled = b.switchLiquidGlass.isChecked,

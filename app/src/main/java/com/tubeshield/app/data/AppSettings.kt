@@ -8,6 +8,7 @@ data class AppSettings(
     val sponsorBlockEnabled: Boolean = true,
     val backgroundAudioEnabled: Boolean = true,
     val hideShorts: Boolean = false,
+    val lockShortsFullscreen: Boolean = true,
     val darkModeEnabled: Boolean = false,
     val goldenThemeEnabled: Boolean = false,
     val liquidGlassEnabled: Boolean = false,

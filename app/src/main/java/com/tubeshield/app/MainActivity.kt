@@ -1674,8 +1674,17 @@ class MainActivity :
     override fun onVideoIdChanged(videoId: String) {
         runOnUiThread {
             if (videoId != currentVideoId) {
-                if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+                val prevVideoId = currentVideoId
+                if (audioOnlyPlayer.isActiveFor(prevVideoId)) {
                     saveAudioOnlyWatchHistory(force = true)
+                }
+                if (shortsFullscreenActive &&
+                    isShortsPage &&
+                    !currentSettings.lockShortsFullscreen &&
+                    prevVideoId.isNotBlank() &&
+                    videoId.isNotBlank()
+                ) {
+                    setShortsFullscreen(false)
                 }
                 currentVideoId = videoId
                 audioOnlyWebFallbackVideoId = ""
