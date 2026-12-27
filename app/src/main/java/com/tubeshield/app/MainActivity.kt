@@ -80,6 +80,7 @@ import com.tubeshield.app.ui.ZoomMath
 import com.tubeshield.app.util.Formatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity :
@@ -125,6 +126,11 @@ class MainActivity :
     private var audioStartSecHint: Int = 0
     private var audioTitleHint: String = ""
     private var audioChannelHint: String = ""
+    private data class MusicTrack(val videoId: String, val title: String, val channel: String = "")
+    private val musicQueue = mutableListOf<MusicTrack>()
+    private val musicPlayedStack = ArrayDeque<MusicTrack>()
+    private var musicShuffleEnabled: Boolean = false
+    private var musicPlayerMinimized: Boolean = false
     @Volatile
     private var currentVideoId: String = ""
     @Volatile
@@ -391,9 +397,10 @@ class MainActivity :
             enterFullscreenSystemUi()
         }
         if (currentSettings.audioOnlyMode && audioOnlyPlayer.isActiveFor(currentVideoId)) {
-            binding.btnAudioPlayPause.setImageResource(
-                if (audioOnlyPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-            )
+            val iconRes = if (audioOnlyPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+            binding.btnAudioPlayPause.setImageResource(iconRes)
+            binding.btnMiniPlayPause.setImageResource(iconRes)
+            updateMusicToggleTints()
             updateAudioEqualizerUi(audioOnlyPlayer.isPlaying)
         }
         MotionHelper.startLogoFloatMotion(
@@ -404,7 +411,7 @@ class MainActivity :
 
     override fun onPause() {
         MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
-        MotionHelper.stopEqualizerMotion(listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3))
+        stopAllMusicAnimations()
         isInBackground = true
         prefsManager.flushPendingStats()
         flushDataSavedBuffer()
@@ -436,7 +443,7 @@ class MainActivity :
 
     override fun onDestroy() {
         MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
-        MotionHelper.stopEqualizerMotion(listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3))
+        stopAllMusicAnimations()
         pendingAudioPermissionRequest?.deny()
         pendingAudioPermissionRequest = null
         sponsorFetchJob?.cancel()
@@ -1239,6 +1246,20 @@ class MainActivity :
                 binding.btnDataSaverPill.layoutParams = dsLp
             }
 
+            val musicBottom = maxOf(bars.bottom, ime.bottom) + dpToPx(10)
+            val musicLp = binding.audioOnlyBar.layoutParams as? ViewGroup.MarginLayoutParams
+            if (musicLp != null && musicLp.bottomMargin != musicBottom) {
+                musicLp.bottomMargin = musicBottom
+                binding.audioOnlyBar.layoutParams = musicLp
+            }
+
+            val bubbleBottom = maxOf(bars.bottom, ime.bottom) + dpToPx(64)
+            val bubbleLp = binding.floatingMusicBubble.layoutParams as? ViewGroup.MarginLayoutParams
+            if (bubbleLp != null && bubbleLp.bottomMargin != bubbleBottom) {
+                bubbleLp.bottomMargin = bubbleBottom
+                binding.floatingMusicBubble.layoutParams = bubbleLp
+            }
+
             val zoomTop = maxOf(dpToPx(20), cutout.top + dpToPx(8))
             val zoomLp = binding.tvZoomPill.layoutParams as? ViewGroup.MarginLayoutParams
             if (zoomLp != null && zoomLp.topMargin != zoomTop) {
@@ -1715,7 +1736,9 @@ class MainActivity :
                     watchHistoryStore.markLeftPlayer()
                     audioResolveJob?.cancel()
                     audioOnlyPlayer.stop()
+                    stopAllMusicAnimations()
                     binding.audioOnlyBar.visibility = View.GONE
+                    binding.floatingMusicBubble.visibility = View.GONE
                 } else if (currentSettings.audioOnlyMode) {
                     val startHint = pendingStartSecondsForVideoId
                         ?.takeIf { it.first == videoId }
@@ -1909,6 +1932,9 @@ class MainActivity :
         if (speedChanged) {
             audioOnlyPlayer.setSpeed(settings.defaultPlaybackSpeed)
         }
+        if (loopChanged || speedChanged || goldChanged || themeChanged || glassChanged) {
+            updateMusicToggleTints()
+        }
 
         if (audioOnlyChanged || blockImagesChanged) {
             applyWebViewImageBlocking()
@@ -2007,24 +2033,31 @@ class MainActivity :
         }
     }
 
-    // ---- Audio-Only Full Data Saver Player ----
+    // ---- Audio-Only Full Floating Music Mode ----
 
     private fun setupAudioOnlyBar() {
         val animEnabled = { currentSettings.animationsEnabled }
         val hapticsEnabled = { currentSettings.hapticsEnabled }
         listOf(
             binding.btnDataSaverPill,
+            binding.btnAudioShuffle,
+            binding.btnAudioPrev,
             binding.btnAudioPlayPause,
+            binding.btnAudioNext,
+            binding.btnAudioLoop,
             binding.btnAudioBack10,
             binding.btnAudioFwd10,
             binding.btnAudioBitrate,
-            binding.btnAudioSwitchVideo
+            binding.btnAudioSpeed,
+            binding.btnAudioQueue,
+            binding.btnAudioMinimize,
+            binding.btnAudioSwitchVideo,
+            binding.floatingMusicBubble,
+            binding.btnMiniPlayPause,
+            binding.btnMiniNext
         ).forEach { v -> MotionHelper.attachPressSpring(v, animEnabled, hapticsEnabled) }
 
-        binding.btnDataSaverPill.setOnClickListener {
-            openDashboard()
-        }
-        binding.btnAudioPlayPause.setOnClickListener {
+        val togglePlayPauseAction: () -> Unit = {
             if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
                 audioOnlyPlayer.togglePlayPause()
             } else if (audioOnlyWebFallbackVideoId == currentVideoId && currentVideoId.isNotBlank()) {
@@ -2034,6 +2067,45 @@ class MainActivity :
                     null
                 )
             }
+        }
+
+        binding.btnDataSaverPill.setOnClickListener {
+            openDashboard()
+        }
+        binding.btnAudioPlayPause.setOnClickListener { togglePlayPauseAction() }
+        binding.btnMiniPlayPause.setOnClickListener { togglePlayPauseAction() }
+        binding.btnAudioShuffle.setOnClickListener {
+            musicShuffleEnabled = !musicShuffleEnabled
+            updateMusicToggleTints()
+            MotionHelper.popBadge(binding.btnAudioShuffle, currentSettings.animationsEnabled)
+            Toast.makeText(
+                this,
+                if (musicShuffleEnabled) R.string.music_shuffle_on else R.string.music_shuffle_off,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        binding.btnAudioLoop.setOnClickListener {
+            val nextLoop = !currentSettings.loopVideoEnabled
+            val updated = currentSettings.copy(loopVideoEnabled = nextLoop)
+            currentSettings = updated
+            prefsManager.saveSettings(updated)
+            audioOnlyPlayer.setLooping(nextLoop)
+            updateMusicToggleTints()
+            MotionHelper.popBadge(binding.btnAudioLoop, currentSettings.animationsEnabled)
+            Toast.makeText(
+                this,
+                if (nextLoop) R.string.music_repeat_on else R.string.music_repeat_off,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        binding.btnAudioPrev.setOnClickListener {
+            playPreviousTrack()
+        }
+        binding.btnAudioNext.setOnClickListener {
+            playNextTrack()
+        }
+        binding.btnMiniNext.setOnClickListener {
+            playNextTrack()
         }
         binding.btnAudioBack10.setOnClickListener {
             audioOnlyPlayer.seekByMs(-10_000)
@@ -2055,6 +2127,30 @@ class MainActivity :
                 val posSec = audioOnlyPlayer.currentPositionMs() / 1000
                 startAudioOnlyForVideo(currentVideoId, posSec)
             }
+        }
+        binding.btnAudioSpeed.setOnClickListener {
+            val speeds = ShortsQualityHelper.SPEED_PRESETS
+            val labels = speeds.map { ShortsQualityHelper.formatSpeedLabel(it) }.toTypedArray()
+            val currentIdx = speeds.indexOfFirst {
+                kotlin.math.abs(it - currentSettings.defaultPlaybackSpeed) < 0.01f
+            }.coerceAtLeast(0)
+            MaterialAlertDialogBuilder(themedContext())
+                .setTitle(R.string.playback_speed_title)
+                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                    onPlaybackSpeedSelected(speeds[which])
+                    updateMusicToggleTints()
+                    dialog.dismiss()
+                }
+                .show()
+        }
+        binding.btnAudioQueue.setOnClickListener {
+            openMusicQueueDialog()
+        }
+        binding.btnAudioMinimize.setOnClickListener {
+            setMusicMinimized(true)
+        }
+        binding.floatingMusicBubble.setOnClickListener {
+            setMusicMinimized(false)
         }
         binding.btnAudioSwitchVideo.setOnClickListener {
             val updated = currentSettings.copy(audioOnlyMode = false)
@@ -2087,6 +2183,7 @@ class MainActivity :
                 }
             }
         })
+        updateMusicToggleTints()
     }
 
     private fun applyWebViewImageBlocking() {
@@ -2095,17 +2192,194 @@ class MainActivity :
             blockNetworkImage = blockImages
             loadsImagesAutomatically = !blockImages
         }
-        binding.ivAudioThumb.visibility = if (blockImages) View.GONE else View.VISIBLE
+        binding.musicArtFrame.visibility = View.VISIBLE
+        if (blockImages) {
+            binding.ivAudioThumb.setImageResource(R.drawable.ic_music_note)
+        }
+    }
+
+    private fun stopAllMusicAnimations() {
+        val bars = listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3, binding.eqBar4, binding.eqBar5)
+        MotionHelper.stopEqualizerMotion(bars)
+        MotionHelper.stopGlowPulse(binding.audioPlayGlowRing)
+        MotionHelper.stopDiscSpin(binding.ivMiniMusicDisc)
+        binding.audioEqBars.visibility = View.GONE
     }
 
     private fun updateAudioEqualizerUi(playing: Boolean) {
-        val bars = listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3)
-        if (playing && binding.audioOnlyBar.visibility == View.VISIBLE) {
-            binding.audioEqBars.visibility = View.VISIBLE
-            MotionHelper.startEqualizerMotion(bars, currentSettings.animationsEnabled)
+        val bars = listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3, binding.eqBar4, binding.eqBar5)
+        val iconRes = if (playing) R.drawable.ic_pause else R.drawable.ic_play
+        binding.btnAudioPlayPause.setImageResource(iconRes)
+        binding.btnMiniPlayPause.setImageResource(iconRes)
+        val animOn = currentSettings.animationsEnabled
+        when {
+            playing && !musicPlayerMinimized && binding.audioOnlyBar.visibility == View.VISIBLE -> {
+                binding.audioEqBars.visibility = View.VISIBLE
+                MotionHelper.startEqualizerMotion(bars, animOn)
+                MotionHelper.startGlowPulse(binding.audioPlayGlowRing, animOn)
+                MotionHelper.stopDiscSpin(binding.ivMiniMusicDisc)
+            }
+            playing && musicPlayerMinimized && binding.floatingMusicBubble.visibility == View.VISIBLE -> {
+                MotionHelper.stopEqualizerMotion(bars)
+                MotionHelper.stopGlowPulse(binding.audioPlayGlowRing)
+                binding.audioEqBars.visibility = View.GONE
+                MotionHelper.startDiscSpin(binding.ivMiniMusicDisc, animOn)
+            }
+            else -> {
+                stopAllMusicAnimations()
+            }
+        }
+    }
+
+    private fun updateMusicToggleTints() {
+        val ctx = themedContext()
+        val activeColor = if (currentSettings.goldenThemeEnabled) {
+            LiquidGlassHelper.GOLD_ACCENT
         } else {
-            MotionHelper.stopEqualizerMotion(bars)
-            binding.audioEqBars.visibility = View.GONE
+            ContextCompat.getColor(ctx, R.color.shield_active)
+        }
+        val inactiveColor = ContextCompat.getColor(ctx, R.color.text_secondary)
+        binding.btnAudioShuffle.imageTintList = ColorStateList.valueOf(
+            if (musicShuffleEnabled) activeColor else inactiveColor
+        )
+        binding.btnAudioShuffle.alpha = if (musicShuffleEnabled) 1.0f else 0.62f
+        binding.btnAudioLoop.imageTintList = ColorStateList.valueOf(
+            if (currentSettings.loopVideoEnabled) activeColor else inactiveColor
+        )
+        binding.btnAudioLoop.alpha = if (currentSettings.loopVideoEnabled) 1.0f else 0.62f
+        binding.btnAudioSpeed.text = ShortsQualityHelper.formatSpeedLabel(currentSettings.defaultPlaybackSpeed)
+    }
+
+    private fun setMusicMinimized(minimized: Boolean) {
+        musicPlayerMinimized = minimized
+        val animOn = currentSettings.animationsEnabled
+        val showPlayer = currentSettings.audioOnlyMode && currentVideoId.isNotBlank()
+        if (!showPlayer) {
+            MotionHelper.animateFloatingCard(binding.audioOnlyBar, false, animOn)
+            MotionHelper.animateFloatingCard(binding.floatingMusicBubble, false, animOn)
+            stopAllMusicAnimations()
+            return
+        }
+        if (minimized) {
+            MotionHelper.animateFloatingCard(binding.audioOnlyBar, false, animOn)
+            MotionHelper.animateFloatingCard(binding.floatingMusicBubble, true, animOn)
+        } else {
+            MotionHelper.animateFloatingCard(binding.floatingMusicBubble, false, animOn)
+            MotionHelper.animateFloatingCard(binding.audioOnlyBar, true, animOn)
+        }
+        updateAudioEqualizerUi(audioOnlyPlayer.isPlaying)
+    }
+
+    private fun fetchRelatedTracks(onDone: (List<MusicTrack>) -> Unit) {
+        binding.webView.evaluateJavascript(
+            "window.__tubeShieldGetRelatedVideos ? window.__tubeShieldGetRelatedVideos() : '[]'"
+        ) { raw ->
+            val merged = LinkedHashMap<String, MusicTrack>()
+            val activeId = currentVideoId
+            try {
+                val txt = decodeJsStringResult(raw)
+                if (txt.isNotBlank()) {
+                    val arr = JSONArray(txt)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val id = obj.optString("videoId", "").trim()
+                        val title = obj.optString("title", "").trim()
+                        val channel = obj.optString("channel", "").trim()
+                        if (id.isNotBlank() && id != activeId && title.isNotBlank() && !merged.containsKey(id)) {
+                            merged[id] = MusicTrack(id, title, channel)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to watch history entries below.
+            }
+            watchHistoryStore.getAll().forEach { item ->
+                if (item.videoId.isNotBlank() && item.videoId != activeId && !merged.containsKey(item.videoId)) {
+                    merged[item.videoId] = MusicTrack(item.videoId, item.title, item.channel)
+                }
+            }
+            val result = merged.values.toList()
+            musicQueue.clear()
+            musicQueue.addAll(result)
+            onDone(result)
+        }
+    }
+
+    private fun playMusicTrack(track: MusicTrack, pushCurrent: Boolean = true) {
+        if (track.videoId.isBlank()) return
+        if (pushCurrent && currentVideoId.isNotBlank() && currentVideoId != track.videoId) {
+            if (musicPlayedStack.size >= 50) {
+                musicPlayedStack.removeFirst()
+            }
+            musicPlayedStack.addLast(
+                MusicTrack(
+                    videoId = currentVideoId,
+                    title = currentVideoTitle,
+                    channel = audioChannelHint
+                )
+            )
+        }
+        if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+            saveAudioOnlyWatchHistory(force = true)
+        }
+        currentVideoId = track.videoId
+        currentVideoTitle = track.title.ifBlank { "YouTube" }
+        audioChannelHint = track.channel
+        audioOnlyWebFallbackVideoId = ""
+        binding.tvMiniMusicTitle.text = currentVideoTitle
+        binding.webView.loadUrl("https://m.youtube.com/watch?v=${track.videoId}")
+        startAudioOnlyForVideo(track.videoId, 0)
+    }
+
+    private fun playNextTrack() {
+        fetchRelatedTracks { candidates ->
+            if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode) return@fetchRelatedTracks
+            if (candidates.isEmpty()) {
+                Toast.makeText(this, R.string.music_queue_empty, Toast.LENGTH_SHORT).show()
+                return@fetchRelatedTracks
+            }
+            val nextTrack = if (musicShuffleEnabled && candidates.size > 1) {
+                candidates[kotlin.random.Random.nextInt(candidates.size)]
+            } else {
+                candidates.first()
+            }
+            playMusicTrack(nextTrack, pushCurrent = true)
+        }
+    }
+
+    private fun playPreviousTrack() {
+        if (audioOnlyPlayer.isActiveFor(currentVideoId) && audioOnlyPlayer.currentPositionMs() > 4_000) {
+            audioOnlyPlayer.seekToMs(0)
+            return
+        }
+        val prev = if (musicPlayedStack.isNotEmpty()) musicPlayedStack.removeLast() else null
+        if (prev != null) {
+            playMusicTrack(prev, pushCurrent = false)
+        } else {
+            Toast.makeText(this, R.string.music_no_prev, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openMusicQueueDialog() {
+        fetchRelatedTracks { tracks ->
+            if (isFinishing || isDestroyed) return@fetchRelatedTracks
+            val builder = MaterialAlertDialogBuilder(themedContext())
+                .setTitle(R.string.music_queue_title)
+                .setNeutralButton(R.string.music_search_song) { _, _ ->
+                    launchVoiceSearch()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+            if (tracks.isEmpty()) {
+                builder.setMessage(R.string.music_queue_empty)
+            } else {
+                val labels = tracks.map { t ->
+                    if (t.channel.isNotBlank()) "${t.title}\n${t.channel}" else t.title
+                }.toTypedArray()
+                builder.setItems(labels) { _, which ->
+                    playMusicTrack(tracks[which], pushCurrent = true)
+                }
+            }
+            builder.show()
         }
     }
 
@@ -2114,15 +2388,18 @@ class MainActivity :
         val kbpsShort = if (currentSettings.dataSaverBitrate == DataSaverHelper.BITRATE_STANDARD) "128k" else "48k"
         binding.btnDataSaverPill.text = getString(R.string.data_saver_pill_on, kbpsShort)
         binding.btnAudioBitrate.text = kbpsShort
-        // Only show floating pill on feed/search pages; on watch pages audioOnlyBar already shows status.
+        updateMusicToggleTints()
+        // Only show floating pill on feed/search pages; on watch pages music player/bubble shows status.
         MotionHelper.animatePillVisibility(
             binding.btnDataSaverPill,
             show = enabled && currentVideoId.isBlank() && customView == null,
             enabled = currentSettings.animationsEnabled
         )
         if (!enabled) {
-            updateAudioEqualizerUi(false)
-            binding.audioOnlyBar.visibility = View.GONE
+            musicPlayerMinimized = false
+            stopAllMusicAnimations()
+            MotionHelper.animateFloatingCard(binding.audioOnlyBar, false, currentSettings.animationsEnabled)
+            MotionHelper.animateFloatingCard(binding.floatingMusicBubble, false, currentSettings.animationsEnabled)
         }
     }
 
@@ -2134,24 +2411,32 @@ class MainActivity :
         audioTitleHint = currentVideoTitle
         audioChannelHint = ""
         audioOnlyWebFallbackVideoId = ""
-        binding.audioOnlyBar.visibility = View.VISIBLE
+        if (musicPlayerMinimized) {
+            MotionHelper.animateFloatingCard(binding.audioOnlyBar, false, currentSettings.animationsEnabled)
+            MotionHelper.animateFloatingCard(binding.floatingMusicBubble, true, currentSettings.animationsEnabled)
+        } else {
+            MotionHelper.animateFloatingCard(binding.floatingMusicBubble, false, currentSettings.animationsEnabled)
+            MotionHelper.animateFloatingCard(binding.audioOnlyBar, true, currentSettings.animationsEnabled)
+        }
         updateDataSaverPillUi()
         updateAudioEqualizerUi(false)
-        binding.tvAudioTitle.text = currentVideoTitle.ifBlank { getString(R.string.data_saver_loading) }
+        val initialTitle = currentVideoTitle.ifBlank { getString(R.string.data_saver_loading) }
+        binding.tvAudioTitle.text = initialTitle
+        binding.tvMiniMusicTitle.text = initialTitle
         binding.tvAudioSubtitle.text = getString(R.string.data_saver_loading)
         binding.btnAudioPlayPause.setImageResource(R.drawable.ic_play)
+        binding.btnMiniPlayPause.setImageResource(R.drawable.ic_play)
         binding.seekAudioProgress.progress = 0
         binding.tvAudioElapsed.text = com.tubeshield.app.data.WatchHistoryHelper.formatVideoDuration(startSeconds)
         binding.tvAudioDuration.text = "0:00"
 
+        binding.musicArtFrame.visibility = View.VISIBLE
+        binding.ivAudioThumb.setImageResource(R.drawable.ic_music_note)
         if (!currentSettings.dataSaverBlockImages) {
-            binding.ivAudioThumb.visibility = View.VISIBLE
             ThumbnailLoader.load(
                 binding.ivAudioThumb,
                 com.tubeshield.app.data.WatchHistoryHelper.buildThumbnailUrl(videoId)
             )
-        } else {
-            binding.ivAudioThumb.visibility = View.GONE
         }
 
         // Immediately silence & hide WebView video and block all video bytes
@@ -2195,6 +2480,7 @@ class MainActivity :
                 if (title.isNotBlank()) {
                     currentVideoTitle = title
                     binding.tvAudioTitle.text = title
+                    binding.tvMiniMusicTitle.text = title
                 }
                 playNextAudioCandidateOrFallback(videoId)
             }
@@ -2251,8 +2537,12 @@ class MainActivity :
     private fun fallbackAudioOnlyToLowQualityWeb(videoId: String) {
         audioOnlyPlayer.stop()
         audioOnlyWebFallbackVideoId = videoId
-        // Keep audioOnlyBar visible and video strictly hidden & blocked via blockVideoOnly=true
-        binding.audioOnlyBar.visibility = View.VISIBLE
+        // Keep music player/bubble visible and video strictly hidden & blocked via blockVideoOnly=true
+        if (musicPlayerMinimized) {
+            binding.floatingMusicBubble.visibility = View.VISIBLE
+        } else {
+            binding.audioOnlyBar.visibility = View.VISIBLE
+        }
         binding.tvAudioSubtitle.text = getString(R.string.data_saver_fallback_144p)
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, true); }",
@@ -2275,8 +2565,10 @@ class MainActivity :
         flushDataSavedBuffer()
         audioOnlyPlayer.stop()
         audioOnlyWebFallbackVideoId = ""
-        updateAudioEqualizerUi(false)
-        binding.audioOnlyBar.visibility = View.GONE
+        musicPlayerMinimized = false
+        stopAllMusicAnimations()
+        MotionHelper.animateFloatingCard(binding.audioOnlyBar, false, currentSettings.animationsEnabled)
+        MotionHelper.animateFloatingCard(binding.floatingMusicBubble, false, currentSettings.animationsEnabled)
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(false, false); }",
             null
@@ -2322,13 +2614,11 @@ class MainActivity :
     override fun onAudioStateChanged(isPlaying: Boolean, videoId: String, title: String) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
-            binding.btnAudioPlayPause.setImageResource(
-                if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-            )
             updateAudioEqualizerUi(isPlaying)
             if (title.isNotBlank()) {
                 currentVideoTitle = title
                 binding.tvAudioTitle.text = title
+                binding.tvMiniMusicTitle.text = title
             }
             if (videoId.isNotBlank()) {
                 saveAudioOnlyWatchHistory(force = true)
@@ -2381,10 +2671,13 @@ class MainActivity :
 
     override fun onAudioCompleted(videoId: String) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             flushDataSavedBuffer()
             saveAudioOnlyWatchHistory(force = true)
             updateAudioEqualizerUi(false)
-            binding.btnAudioPlayPause.setImageResource(R.drawable.ic_play)
+            if (!currentSettings.loopVideoEnabled && currentSettings.audioOnlyMode && videoId == currentVideoId) {
+                playNextTrack()
+            }
         }
     }
 

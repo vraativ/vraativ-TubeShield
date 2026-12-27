@@ -271,11 +271,11 @@ object MotionHelper {
     fun startEqualizerMotion(bars: List<View>, enabled: Boolean) {
         stopEqualizerMotion(bars)
         if (!enabled) return
-        val durations = longArrayOf(420L, 340L, 480L)
-        val delays = longArrayOf(0L, 120L, 210L)
+        val durations = longArrayOf(420L, 310L, 480L, 360L, 520L)
+        val delays = longArrayOf(0L, 90L, 180L, 60L, 240L)
         bars.forEachIndexed { idx, bar ->
-            bar.pivotY = bar.height.takeIf { it > 0 }?.toFloat() ?: (18f * bar.resources.displayMetrics.density)
-            val anim = ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.25f, 1.0f).apply {
+            bar.pivotY = bar.height.takeIf { it > 0 }?.toFloat() ?: (20f * bar.resources.displayMetrics.density)
+            val anim = ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.22f, 1.0f).apply {
                 duration = durations[idx % durations.size]
                 startDelay = delays[idx % delays.size]
                 repeatCount = ObjectAnimator.INFINITE
@@ -292,8 +292,69 @@ object MotionHelper {
         bars.forEach { bar ->
             (bar.tag as? ObjectAnimator)?.cancel()
             bar.tag = null
-            bar.scaleY = 0.4f
+            bar.scaleY = 0.35f
             bar.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+    }
+
+    fun startDiscSpin(view: View, enabled: Boolean) {
+        stopDiscSpin(view)
+        if (!enabled) return
+        val anim = ObjectAnimator.ofFloat(view, View.ROTATION, 0f, 360f).apply {
+            duration = 6500L
+            repeatCount = ObjectAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+        }
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.tag = anim
+        anim.start()
+    }
+
+    fun stopDiscSpin(view: View) {
+        (view.tag as? ObjectAnimator)?.cancel()
+        view.tag = null
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+    }
+
+    fun animateFloatingCard(view: View, show: Boolean, enabled: Boolean) {
+        val density = view.resources.displayMetrics.density
+        view.animate().cancel()
+        if (!enabled) {
+            view.alpha = if (show) 1f else 0f
+            view.translationY = 0f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.visibility = if (show) View.VISIBLE else View.GONE
+            return
+        }
+        if (show) {
+            if (view.visibility != View.VISIBLE) {
+                view.alpha = 0f
+                view.translationY = 24f * density
+                view.scaleX = 0.92f
+                view.scaleY = 0.92f
+                view.visibility = View.VISIBLE
+            }
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(260L)
+                .setInterpolator(crispSpring)
+                .withLayer()
+                .start()
+        } else if (view.visibility == View.VISIBLE) {
+            view.animate()
+                .alpha(0f)
+                .translationY(18f * density)
+                .scaleX(0.92f)
+                .scaleY(0.92f)
+                .setDuration(150L)
+                .setInterpolator(smoothOut)
+                .withLayer()
+                .withEndAction { view.visibility = View.GONE }
+                .start()
         }
     }
 

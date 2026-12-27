@@ -77,19 +77,26 @@ object LiquidGlassHelper {
                 binding.btnShortsFullscreen.imageTintList = ColorStateList.valueOf(GOLD_HIGHLIGHT)
                 binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_gold_pill)
                 binding.audioOnlyBar.setBackgroundResource(R.drawable.bg_gold_card)
+                binding.floatingMusicBubble.setBackgroundResource(R.drawable.bg_music_mini_bubble_gold)
+                binding.audioPlayGlowRing.setBackgroundResource(R.drawable.bg_music_glow_circle_gold)
+                binding.ivMiniMusicDisc.setBackgroundResource(R.drawable.bg_music_glow_circle_gold)
+                binding.ivMiniMusicDisc.imageTintList = ColorStateList.valueOf(GOLD_DARK_TEXT)
+                binding.btnAudioPlayPause.imageTintList = ColorStateList.valueOf(GOLD_DARK_TEXT)
+                binding.btnMiniPlayPause.imageTintList = ColorStateList.valueOf(GOLD_ACCENT)
+                binding.btnMiniNext.imageTintList = ColorStateList.valueOf(GOLD_HIGHLIGHT)
+                binding.tvMiniMusicTitle.setTextColor(GOLD_HIGHLIGHT)
                 binding.tvZoomPill.setBackgroundResource(R.drawable.bg_gold_pill)
-                binding.btnAudioPlayPause.setBackgroundResource(R.drawable.bg_gold_pill)
-                binding.btnAudioPlayPause.imageTintList = ColorStateList.valueOf(GOLD_ACCENT)
                 binding.btnAudioBitrate.setTextColor(GOLD_HIGHLIGHT)
                 binding.btnAudioBitrate.strokeColor = ColorStateList.valueOf(GOLD_STROKE)
+                binding.btnAudioQueue.setTextColor(GOLD_HIGHLIGHT)
+                binding.btnAudioQueue.strokeColor = ColorStateList.valueOf(GOLD_STROKE)
                 binding.tvAudioSubtitle.setTextColor(GOLD_ACCENT)
                 binding.seekAudioProgress.progressTintList = ColorStateList.valueOf(GOLD_ACCENT)
                 binding.seekAudioProgress.thumbTintList = ColorStateList.valueOf(GOLD_HIGHLIGHT)
                 binding.btnDataSaverPill.setTextColor(GOLD_HIGHLIGHT)
                 val goldEq = ColorStateList.valueOf(GOLD_ACCENT)
-                binding.eqBar1.backgroundTintList = goldEq
-                binding.eqBar2.backgroundTintList = goldEq
-                binding.eqBar3.backgroundTintList = goldEq
+                listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3, binding.eqBar4, binding.eqBar5)
+                    .forEach { it.backgroundTintList = goldEq }
             }
             liquidGlass -> {
                 binding.btnShieldDashboard.setBackgroundResource(
@@ -101,7 +108,10 @@ object LiquidGlassHelper {
                 binding.btnShortsFullscreen.imageTintList = ColorStateList.valueOf(Color.parseColor("#F4F4F5"))
                 binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_glass_float_pill)
                 binding.audioOnlyBar.setBackgroundResource(
-                    if (isDark) R.drawable.bg_glass_card_dark else R.drawable.bg_glass_card_light
+                    if (isDark) R.drawable.bg_modern_card_glow_dark else R.drawable.bg_modern_card_glow_light
+                )
+                binding.floatingMusicBubble.setBackgroundResource(
+                    if (isDark) R.drawable.bg_music_mini_bubble_dark else R.drawable.bg_music_mini_bubble_light
                 )
                 binding.tvZoomPill.setBackgroundResource(R.drawable.bg_glass_float_pill)
                 restoreAudioBarAccent(ctx, binding)
@@ -117,7 +127,12 @@ object LiquidGlassHelper {
                 binding.btnShortsFullscreen.setBackgroundResource(R.drawable.bg_zoom_pill)
                 binding.btnShortsFullscreen.imageTintList = ColorStateList.valueOf(Color.parseColor("#F4F4F5"))
                 binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_zoom_pill)
-                binding.audioOnlyBar.setBackgroundResource(R.drawable.bg_card_rounded)
+                binding.audioOnlyBar.setBackgroundResource(
+                    if (isDark) R.drawable.bg_modern_card_glow_dark else R.drawable.bg_modern_card_glow_light
+                )
+                binding.floatingMusicBubble.setBackgroundResource(
+                    if (isDark) R.drawable.bg_music_mini_bubble_dark else R.drawable.bg_music_mini_bubble_light
+                )
                 binding.tvZoomPill.setBackgroundResource(R.drawable.bg_zoom_pill)
                 restoreAudioBarAccent(ctx, binding)
             }
@@ -127,18 +142,25 @@ object LiquidGlassHelper {
     private fun restoreAudioBarAccent(ctx: Context, binding: ActivityMainBinding) {
         val activeColor = ContextCompat.getColor(ctx, R.color.shield_active)
         val activeStroke = ContextCompat.getColor(ctx, R.color.shield_active_stroke)
+        val primaryText = ContextCompat.getColor(ctx, R.color.text_primary)
         val activeList = ColorStateList.valueOf(activeColor)
-        binding.btnAudioPlayPause.setBackgroundResource(R.drawable.bg_shield_pill_active)
-        binding.btnAudioPlayPause.imageTintList = activeList
+        binding.audioPlayGlowRing.setBackgroundResource(R.drawable.bg_music_glow_circle)
+        binding.ivMiniMusicDisc.setBackgroundResource(R.drawable.bg_music_glow_circle)
+        binding.ivMiniMusicDisc.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        binding.btnAudioPlayPause.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        binding.btnMiniPlayPause.imageTintList = activeList
+        binding.btnMiniNext.imageTintList = ColorStateList.valueOf(primaryText)
+        binding.tvMiniMusicTitle.setTextColor(primaryText)
         binding.btnAudioBitrate.setTextColor(activeColor)
         binding.btnAudioBitrate.strokeColor = ColorStateList.valueOf(activeStroke)
+        binding.btnAudioQueue.setTextColor(activeColor)
+        binding.btnAudioQueue.strokeColor = ColorStateList.valueOf(activeStroke)
         binding.tvAudioSubtitle.setTextColor(activeColor)
         binding.seekAudioProgress.progressTintList = activeList
         binding.seekAudioProgress.thumbTintList = activeList
         binding.btnDataSaverPill.setTextColor(Color.parseColor("#34D399"))
-        binding.eqBar1.backgroundTintList = activeList
-        binding.eqBar2.backgroundTintList = activeList
-        binding.eqBar3.backgroundTintList = activeList
+        listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3, binding.eqBar4, binding.eqBar5)
+            .forEach { it.backgroundTintList = activeList }
     }
 
     fun applyToBottomSheet(

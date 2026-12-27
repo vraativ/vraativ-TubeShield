@@ -688,6 +688,41 @@
         });
     };
 
+    window.__tubeShieldGetRelatedVideos = function () {
+        var currentId = state.currentVideoId || extractVideoId(window.location.href) || '';
+        var seen = {};
+        if (currentId) seen[currentId] = true;
+        var out = [];
+        safeCall(function () {
+            var links = document.querySelectorAll(
+                'ytm-compact-video-renderer a[href*="/watch?v="], ' +
+                'ytm-video-with-context-renderer a[href*="/watch?v="], ' +
+                'ytm-item-section-renderer a[href*="/watch?v="]'
+            );
+            for (var i = 0; i < links.length && out.length < 20; i++) {
+                var a = links[i];
+                var href = a.getAttribute('href') || '';
+                var m = href.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+                if (!m) continue;
+                var id = m[1];
+                if (seen[id]) continue;
+                var card = a.closest('ytm-compact-video-renderer, ytm-video-with-context-renderer, ytm-media-item') || a;
+                var titleEl = card.querySelector('.media-item-headline, h3, h4, .compact-media-item-headline');
+                var title = (titleEl && titleEl.textContent ? titleEl.textContent : (a.getAttribute('title') || a.textContent || '')).replace(/\s+/g, ' ').trim();
+                if (!title || title.length < 2) continue;
+                var chEl = card.querySelector('.compact-media-item-byline, .subhead, ytm-badge-and-byline-renderer');
+                var channel = (chEl && chEl.textContent ? chEl.textContent : '').replace(/\s+/g, ' ').trim();
+                seen[id] = true;
+                out.push({
+                    videoId: id,
+                    title: title.slice(0, 120),
+                    channel: channel.slice(0, 80)
+                });
+            }
+        });
+        return JSON.stringify(out);
+    };
+
     function applyPlaybackPrefsToVideo() {
         safeCall(function () {
             if (isNativeAudioOnlyActive()) {

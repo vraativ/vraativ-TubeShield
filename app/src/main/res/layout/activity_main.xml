@@ -184,218 +184,426 @@
             android:layout_weight="1"
             android:background="@color/bg_primary" />
 
-        <!-- Docked Native Audio-Only Data Saver Player Bar -->
+    </LinearLayout>
+
+    <!-- Floating Glowing Full Music Mode Player Card -->
+    <LinearLayout
+        android:id="@+id/audioOnlyBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_modern_card_glow_dark"
+        android:elevation="12dp"
+        android:orientation="vertical"
+        android:paddingHorizontal="14dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="10dp"
+        android:visibility="gone">
+
+        <!-- Header Row: Glowing Art + Title/Status + 5-Bar Equalizer + Minimize -->
         <LinearLayout
-            android:id="@+id/audioOnlyBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="8dp"
-            android:layout_marginVertical="6dp"
-            android:background="@drawable/bg_card_rounded"
-            android:elevation="6dp"
-            android:orientation="vertical"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp"
-            android:visibility="gone">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/musicArtFrame"
+                android:layout_width="50dp"
+                android:layout_height="50dp">
 
                 <ImageView
                     android:id="@+id/ivAudioThumb"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_gravity="center"
                     android:background="@drawable/bg_thumb_rounded"
                     android:importantForAccessibility="no"
-                    android:scaleType="centerCrop" />
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_music_note" />
+            </FrameLayout>
 
-                <LinearLayout
-                    android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvAudioTitle"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/data_saver_loading"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/tvAudioTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/data_saver_loading"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvAudioSubtitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/data_saver_desc"
-                        android:textColor="@color/shield_active"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Animated 3-bar GPU Audio Visualizer -->
-                <LinearLayout
-                    android:id="@+id/audioEqBars"
-                    android:layout_width="wrap_content"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="6dp"
-                    android:gravity="bottom|center_horizontal"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-
-                    <View
-                        android:id="@+id/eqBar1"
-                        android:layout_width="3dp"
-                        android:layout_height="14dp"
-                        android:background="@drawable/bg_sheet_handle"
-                        android:backgroundTint="@color/shield_active" />
-
-                    <View
-                        android:id="@+id/eqBar2"
-                        android:layout_width="3dp"
-                        android:layout_height="18dp"
-                        android:layout_marginHorizontal="2.5dp"
-                        android:background="@drawable/bg_sheet_handle"
-                        android:backgroundTint="@color/shield_active" />
-
-                    <View
-                        android:id="@+id/eqBar3"
-                        android:layout_width="3dp"
-                        android:layout_height="11dp"
-                        android:background="@drawable/bg_sheet_handle"
-                        android:backgroundTint="@color/shield_active" />
-                </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAudioBitrate"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:layout_marginEnd="4dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="8dp"
-                    android:text="48k"
-                    android:textAllCaps="false"
+                <TextView
+                    android:id="@+id/tvAudioSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/data_saver_desc"
                     android:textColor="@color/shield_active"
-                    android:textSize="10.5sp"
-                    app:strokeColor="@color/shield_active_stroke" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAudioSwitchVideo"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="9dp"
-                    android:text="@string/data_saver_switch_video"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_primary"
-                    android:textSize="10.5sp"
-                    app:strokeColor="@color/stroke_subtle" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvAudioElapsed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="34dp"
-                    android:text="0:00"
-                    android:textColor="@color/text_muted"
-                    android:textSize="10.5sp" />
-
-                <SeekBar
-                    android:id="@+id/seekAudioProgress"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="1000"
-                    android:progressBackgroundTint="@color/stroke_subtle"
-                    android:progressTint="@color/shield_active"
-                    android:thumbTint="@color/shield_active" />
-
-                <TextView
-                    android:id="@+id/tvAudioDuration"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:minWidth="34dp"
-                    android:text="0:00"
-                    android:textColor="@color/text_muted"
-                    android:textSize="10.5sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAudioBack10"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="-10s"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_primary"
                     android:textSize="11sp"
-                    app:strokeColor="@color/stroke_subtle" />
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Animated 5-bar GPU Equalizer Visualizer -->
+            <LinearLayout
+                android:id="@+id/audioEqBars"
+                android:layout_width="wrap_content"
+                android:layout_height="20dp"
+                android:layout_marginEnd="6dp"
+                android:gravity="bottom|center_horizontal"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/eqBar1"
+                    android:layout_width="2.5dp"
+                    android:layout_height="12dp"
+                    android:background="@drawable/bg_sheet_handle"
+                    android:backgroundTint="@color/shield_active" />
+
+                <View
+                    android:id="@+id/eqBar2"
+                    android:layout_width="2.5dp"
+                    android:layout_height="19dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@drawable/bg_sheet_handle"
+                    android:backgroundTint="@color/shield_active" />
+
+                <View
+                    android:id="@+id/eqBar3"
+                    android:layout_width="2.5dp"
+                    android:layout_height="14dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@drawable/bg_sheet_handle"
+                    android:backgroundTint="@color/shield_active" />
+
+                <View
+                    android:id="@+id/eqBar4"
+                    android:layout_width="2.5dp"
+                    android:layout_height="20dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@drawable/bg_sheet_handle"
+                    android:backgroundTint="@color/shield_active" />
+
+                <View
+                    android:id="@+id/eqBar5"
+                    android:layout_width="2.5dp"
+                    android:layout_height="10dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@drawable/bg_sheet_handle"
+                    android:backgroundTint="@color/shield_active" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnAudioMinimize"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/music_minimize"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_expand_more"
+                app:tint="@color/text_secondary" />
+        </LinearLayout>
+
+        <!-- Seekbar Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvAudioElapsed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="36dp"
+                android:text="0:00"
+                android:textColor="@color/text_muted"
+                android:textSize="10.5sp" />
+
+            <SeekBar
+                android:id="@+id/seekAudioProgress"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="1000"
+                android:progressBackgroundTint="@color/stroke_subtle"
+                android:progressTint="@color/shield_active"
+                android:thumbTint="@color/shield_active" />
+
+            <TextView
+                android:id="@+id/tvAudioDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:minWidth="36dp"
+                android:text="0:00"
+                android:textColor="@color/text_muted"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <!-- Full Music Transport Row: Shuffle · Prev · Hero Play/Pause (with Glow) · Next · Repeat -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnAudioShuffle"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/music_shuffle"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_shuffle"
+                app:tint="@color/text_secondary" />
+
+            <ImageButton
+                android:id="@+id/btnAudioPrev"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/music_prev"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_skip_prev"
+                app:tint="@color/text_primary" />
+
+            <FrameLayout
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="14dp">
+
+                <View
+                    android:id="@+id/audioPlayGlowRing"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:background="@drawable/bg_music_glow_circle" />
 
                 <ImageButton
                     android:id="@+id/btnAudioPlayPause"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_marginHorizontal="18dp"
-                    android:background="@drawable/bg_shield_pill_active"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_gravity="center"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/action_play"
-                    android:padding="10dp"
+                    android:padding="11dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_pause"
-                    app:tint="@color/shield_active" />
+                    android:src="@drawable/ic_play"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAudioFwd10"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="+10s"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp"
-                    app:strokeColor="@color/stroke_subtle" />
-            </LinearLayout>
+            <ImageButton
+                android:id="@+id/btnAudioNext"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/music_next"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_skip_next"
+                app:tint="@color/text_primary" />
+
+            <ImageButton
+                android:id="@+id/btnAudioLoop"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/music_repeat"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_repeat"
+                app:tint="@color/text_secondary" />
         </LinearLayout>
+
+        <!-- Compact Music Tools Row: -10s · +10s · Bitrate · Speed · Queue · Video -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAudioBack10"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="-10s"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="10sp"
+                app:strokeColor="@color/stroke_subtle" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAudioFwd10"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="+10s"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="10sp"
+                app:strokeColor="@color/stroke_subtle" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAudioBitrate"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="48k"
+                android:textAllCaps="false"
+                android:textColor="@color/shield_active"
+                android:textSize="10sp"
+                app:strokeColor="@color/shield_active_stroke" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAudioSpeed"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="1x"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="10sp"
+                app:strokeColor="@color/stroke_subtle" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAudioQueue"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/music_queue"
+                android:textAllCaps="false"
+                android:textColor="@color/shield_active"
+                android:textSize="10sp"
+                app:strokeColor="@color/shield_active_stroke" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAudioSwitchVideo"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="5dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/data_saver_switch_video"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="10sp"
+                app:strokeColor="@color/stroke_subtle" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Floating Glowing Mini Music Bubble (shown when Music card is minimized) -->
+    <LinearLayout
+        android:id="@+id/floatingMusicBubble"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="64dp"
+        android:background="@drawable/bg_music_mini_bubble_dark"
+        android:clickable="true"
+        android:elevation="12dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/ivMiniMusicDisc"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="@drawable/bg_music_glow_circle"
+            android:contentDescription="@string/music_expand"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_music_note"
+            app:tint="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/tvMiniMusicTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:maxWidth="136dp"
+            android:text="@string/data_saver_loading"
+            android:textColor="@color/text_primary"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnMiniPlayPause"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_play"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_play"
+            app:tint="@color/shield_active" />
+
+        <ImageButton
+            android:id="@+id/btnMiniNext"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/music_next"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_skip_next"
+            app:tint="@color/text_primary" />
     </LinearLayout>
 
     <!-- Floating Data Saver Status Pill (shown on feed when Audio-Only mode is ON, never overlaps logo) -->
