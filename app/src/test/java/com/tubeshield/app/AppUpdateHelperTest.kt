@@ -59,4 +59,42 @@ class AppUpdateHelperTest {
         assertNull(AppUpdateHelper.parseLatestReleaseJson(noApk, "1.0.0"))
         assertNull(AppUpdateHelper.parseLatestReleaseJson("not json", "1.0.0"))
     }
+
+    @Test
+    fun enforcesTrustedGitHubHostsAndParsesSha256Digest() {
+        val fakeHash = "0c438f6cce56eb773548e595f65f66b2ba11ba4f6818381008cf1f5a8ad2a7ce"
+        val trustedJson = """
+            {
+              "tag_name": "v2.0.0",
+              "assets": [
+                {
+                  "name": "TubeShield-v2.0.0.apk",
+                  "size": 6228164,
+                  "digest": "sha256:$fakeHash",
+                  "browser_download_url": "https://github.com/vraativ/vraativ-TubeShield/releases/download/v2.0.0/TubeShield-v2.0.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = AppUpdateHelper.parseLatestReleaseJson(trustedJson, "1.0.1")
+        assertNotNull(parsed)
+        assertEquals(fakeHash, parsed!!.sha256Digest)
+
+        val evilJson = """
+            {
+              "tag_name": "v2.0.0",
+              "assets": [
+                {
+                  "name": "TubeShield-v2.0.0.apk",
+                  "browser_download_url": "https://evil.example.com/TubeShield-v2.0.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        assertNull(AppUpdateHelper.parseLatestReleaseJson(evilJson, "1.0.1"))
+        assertFalse(AppUpdateHelper.isTrustedUpdateUrl("http://github.com/vraativ/app.apk"))
+        assertFalse(AppUpdateHelper.isTrustedUpdateUrl("https://evil.com/github.com/app.apk"))
+        assertTrue(AppUpdateHelper.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/abc/app.apk"))
+        assertEquals("", AppUpdateHelper.normalizeSha256Digest("sha256:not-a-valid-hash"))
+    }
 }

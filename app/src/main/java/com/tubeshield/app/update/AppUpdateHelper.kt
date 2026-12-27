@@ -9,11 +9,12 @@ data class UpdateInfo(
     val apkUrl: String,
     val apkSizeBytes: Long,
     val apkFileName: String,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val sha256Digest: String = ""
 )
 
 /**
- * Pure Kotlin helpers for GitHub Releases parsing and semantic version comparisons.
+ * Pure Kotlin helpers for GitHub Releases parsing, trusted-host checks, and semantic version comparisons.
  */
 object AppUpdateHelper {
 
@@ -21,6 +22,32 @@ object AppUpdateHelper {
     const val GITHUB_REPO = "vraativ-TubeShield"
     const val LATEST_RELEASE_API = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
     const val RELEASES_PAGE_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases"
+
+    private val TRUSTED_APK_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com"
+    )
+
+    fun isTrustedUpdateUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val uri = try {
+            java.net.URI(url.trim())
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "https") return false
+        val host = uri.host?.lowercase() ?: return false
+        return host in TRUSTED_APK_HOSTS
+    }
+
+    fun normalizeSha256Digest(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val clean = raw.trim().lowercase().removePrefix("sha256:")
+        return if (clean.matches(Regex("^[0-9a-f]{64}$"))) clean else ""
+    }
 
     /**
      * Compares two version strings (e.g. "v1.2.0" vs "1.10.0").
@@ -61,7 +88,7 @@ object AppUpdateHelper {
 
     /**
      * Parses a GitHub Releases `/releases/latest` JSON payload and returns [UpdateInfo]
-     * only if an `.apk` asset exists and its version is newer than [currentVersion].
+     * only if an `.apk` asset exists on a trusted GitHub HTTPS host and is newer than [currentVersion].
      */
     fun parseLatestReleaseJson(jsonText: String, currentVersion: String): UpdateInfo? {
         val obj = try {
@@ -82,15 +109,17 @@ object AppUpdateHelper {
         var chosenUrl = ""
         var chosenName = "TubeShield-update.apk"
         var chosenSize = 0L
+        var chosenDigest = ""
 
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name", "").trim()
             val url = asset.optString("browser_download_url", "").trim()
-            if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
+            if (name.endsWith(".apk", ignoreCase = true) && isTrustedUpdateUrl(url)) {
                 chosenUrl = url
                 chosenName = name
                 chosenSize = asset.optLong("size", 0L).coerceAtLeast(0L)
+                chosenDigest = normalizeSha256Digest(asset.optString("digest", ""))
                 break
             }
         }
@@ -106,7 +135,8 @@ object AppUpdateHelper {
             apkUrl = chosenUrl,
             apkSizeBytes = chosenSize,
             apkFileName = chosenName.replace(Regex("[^A-Za-z0-9._-]"), "_"),
-            htmlUrl = htmlUrl
+            htmlUrl = htmlUrl,
+            sha256Digest = chosenDigest
         )
     }
 }

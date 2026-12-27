@@ -696,8 +696,11 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+            }
             cacheMode = WebSettings.LOAD_DEFAULT
             // Standard mobile Chrome user-agent without "wv" marker for full YouTube features
             userAgentString = buildCleanMobileUserAgent(userAgentString)
@@ -777,12 +780,8 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: ""
                 if (scheme != "http" && scheme != "https") {
-                    return try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    } catch (_: Exception) {
-                        true
-                    }
+                    // Block javascript:, file:, content:, data:, intent: hijacks from embedded web content.
+                    return true
                 }
 
                 val host = uri.host?.lowercase() ?: ""

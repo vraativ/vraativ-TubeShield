@@ -93,12 +93,23 @@ object AppUpdater {
             } catch (_: Exception) {}
         }
 
-        val targetFile = File(dir, info.apkFileName.ifBlank { "TubeShield-${info.versionName}.apk" })
+        if (!AppUpdateHelper.isTrustedUpdateUrl(info.apkUrl)) {
+            return@withContext UpdateDownloadResult.Failure("Blocked untrusted update URL")
+        }
+
+        val safeName = info.apkFileName.ifBlank { "TubeShield-${info.versionName}.apk" }
+        val targetFile = File(dir, safeName)
+        if (!targetFile.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
+            return@withContext UpdateDownloadResult.Failure("Invalid update file path")
+        }
         var conn: HttpURLConnection? = null
         try {
             var currentUrl = info.apkUrl
             var redirects = 0
             while (redirects < 5) {
+                if (!AppUpdateHelper.isTrustedUpdateUrl(currentUrl)) {
+                    return@withContext UpdateDownloadResult.Failure("Blocked untrusted download redirect")
+                }
                 conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = CONNECT_TIMEOUT_MS
@@ -110,7 +121,7 @@ object AppUpdater {
                 if (code in 301..308) {
                     val location = conn.getHeaderField("Location").orEmpty()
                     conn.disconnect()
-                    if (location.isBlank() || !location.startsWith("https://")) {
+                    if (!AppUpdateHelper.isTrustedUpdateUrl(location)) {
                         return@withContext UpdateDownloadResult.Failure("Invalid download redirect")
                     }
                     currentUrl = location
@@ -129,12 +140,18 @@ object AppUpdater {
             var downloaded = 0L
             var lastEmitMs = 0L
             val buf = ByteArray(16 * 1024)
+            val digest = if (info.sha256Digest.isNotBlank()) {
+                java.security.MessageDigest.getInstance("SHA-256")
+            } else {
+                null
+            }
 
             activeConn.inputStream.use { input ->
                 FileOutputStream(targetFile).use { output ->
                     while (true) {
                         val read = input.read(buf)
                         if (read <= 0) break
+                        digest?.update(buf, 0, read)
                         output.write(buf, 0, read)
                         downloaded += read
                         val now = System.currentTimeMillis()
@@ -152,6 +169,14 @@ object AppUpdater {
             if (downloaded < 50_000L) {
                 targetFile.delete()
                 return@withContext UpdateDownloadResult.Failure("Downloaded APK appears incomplete")
+            }
+
+            if (digest != null) {
+                val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualHex.equals(info.sha256Digest, ignoreCase = true)) {
+                    targetFile.delete()
+                    return@withContext UpdateDownloadResult.Failure("Update integrity check failed (SHA-256 mismatch)")
+                }
             }
 
             UpdateDownloadResult.Success(targetFile)

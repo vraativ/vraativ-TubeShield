@@ -798,7 +798,9 @@ object GalleryDownloader {
         var redirects = 0
 
         while (true) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val parsed = URL(currentUrl)
+            val isHttps = parsed.protocol.equals("https", ignoreCase = true)
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 requestMethod = "GET"
                 connectTimeout = 15_000
@@ -816,7 +818,7 @@ object GalleryDownloader {
                 if (rangeStart != null && rangeEnd != null) {
                     setRequestProperty("Range", "bytes=$rangeStart-$rangeEnd")
                 }
-                if (cookieHeader.isNotBlank()) {
+                if (cookieHeader.isNotBlank() && isHttps && isTrustedCookieHost(parsed.host)) {
                     setRequestProperty("Cookie", cookieHeader)
                 }
             }
@@ -828,7 +830,11 @@ object GalleryDownloader {
                 if (location.isNullOrBlank()) {
                     throw IOException("Redirect missing Location header")
                 }
-                currentUrl = URL(URL(currentUrl), location).toString()
+                val resolved = URL(parsed, location)
+                if (!resolved.protocol.equals("https", ignoreCase = true)) {
+                    throw IOException("Blocked non-HTTPS download redirect")
+                }
+                currentUrl = resolved.toString()
                 redirects++
                 continue
             }
@@ -836,7 +842,22 @@ object GalleryDownloader {
         }
     }
 
+    internal fun isTrustedCookieHost(host: String?): Boolean {
+        val h = host?.lowercase()?.trim().orEmpty()
+        if (h.isBlank()) return false
+        return h == "youtube.com" || h.endsWith(".youtube.com") ||
+            h == "googlevideo.com" || h.endsWith(".googlevideo.com")
+    }
+
     private fun buildYouTubeCookieHeader(targetUrl: String): String {
+        val host = try {
+            URL(targetUrl).host
+        } catch (_: Exception) {
+            return ""
+        }
+        if (!targetUrl.startsWith("https://", ignoreCase = true) || !isTrustedCookieHost(host)) {
+            return ""
+        }
         val cm = try {
             CookieManager.getInstance()
         } catch (_: Exception) {
