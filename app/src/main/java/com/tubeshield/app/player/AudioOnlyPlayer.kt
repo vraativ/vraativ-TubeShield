@@ -259,7 +259,7 @@ class AudioOnlyPlayer(
         if (Looper.myLooper() == Looper.getMainLooper()) {
             runPlay()
         } else {
-            mainHandler.post(runPlay)
+            mainHandler.post { runPlay() }
         }
     }
 
