@@ -12,12 +12,21 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingHorizontal="10dp"
-    android:paddingVertical="8dp">
+    android:paddingVertical="9dp">
+
+    <View
+        android:id="@+id/viewActiveBar"
+        android:layout_width="3dp"
+        android:layout_height="30dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/bg_sheet_handle"
+        android:backgroundTint="@color/shield_active"
+        android:visibility="gone" />
 
     <ImageView
         android:id="@+id/ivTrackThumb"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
         android:background="@drawable/bg_thumb_rounded"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop"
@@ -26,7 +35,7 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="11dp"
         android:layout_marginEnd="6dp"
         android:layout_weight="1"
         android:orientation="vertical">
@@ -36,16 +45,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="13.5sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvTrackMeta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_secondary"
@@ -54,11 +64,11 @@
 
     <ImageButton
         android:id="@+id/btnTrackFavorite"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/music_favorite"
-        android:padding="6dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_favorite_border"
         app:tint="@color/text_secondary" />

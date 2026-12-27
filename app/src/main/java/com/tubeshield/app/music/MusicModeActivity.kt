@@ -86,6 +86,8 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     private var discoverTracks: List<MusicTrack> = emptyList()
     private var relatedTracks: List<MusicTrack> = emptyList()
     private val playedHistory = ArrayDeque<MusicTrack>()
+    private val playedSessionIds = LinkedHashSet<String>()
+    private var categoryRefreshIndex: Int = 0
     private val streamQueue = ArrayDeque<VideoFormatOption>()
     private val triedClients = LinkedHashSet<String>()
     private var startSecondsHint: Int = 0
@@ -532,7 +534,8 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             activeVideoId = currentTrack?.videoId.orEmpty(),
             isFav = { libraryStore.isFavorite(it) },
             blockImages = settings.dataSaverBlockImages,
-            goldTheme = settings.goldenThemeEnabled
+            goldTheme = settings.goldenThemeEnabled,
+            isDark = settings.darkModeEnabled
         )
         if (list.isEmpty()) {
             binding.tvMusicEmpty.setText(emptyMsgRes)
@@ -559,9 +562,11 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     private fun fetchRelatedForTrack(videoId: String) {
         relatedJob?.cancel()
         relatedJob = lifecycleScope.launch {
-            val items = InnertubeClientResolver.fetchRelatedMusicTracks(videoId, limit = 20)
+            val items = InnertubeClientResolver.fetchRelatedMusicTracks(videoId, limit = 24)
             if (isFinishing || isDestroyed || currentTrack?.videoId != videoId) return@launch
-            relatedTracks = items
+            // Prefer fresh unplayed songs so Up Next keeps discovering new tracks instead of repeating
+            val fresh = items.filter { it.videoId != videoId && it.videoId !in playedSessionIds }
+            relatedTracks = if (fresh.isNotEmpty()) fresh else items.filter { it.videoId != videoId }
             if (activeTab == Tab.UP_NEXT) {
                 renderCurrentTabList()
             }
@@ -576,6 +581,13 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         }
         saveHistory(force = true)
         currentTrack = track
+        if (playedSessionIds.size > 120) {
+            val keepRecent = playedSessionIds.toList().takeLast(30)
+            playedSessionIds.clear()
+            playedSessionIds.addAll(keepRecent)
+        }
+        playedSessionIds.add(track.videoId)
+        relatedTracks = relatedTracks.filter { it.videoId != track.videoId && it.videoId !in playedSessionIds }
         trackStartBytes = readUidBytes()
         startSecondsHint = startSec.coerceAtLeast(0)
         resolveJob?.cancel()
@@ -657,21 +669,76 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
 
     private fun playNextTrack() {
         val activeId = currentTrack?.videoId.orEmpty()
+        val unplayedRelated = relatedTracks.filter { it.videoId != activeId && it.videoId !in playedSessionIds }
+        val unplayedDiscover = discoverTracks.filter { it.videoId != activeId && it.videoId !in playedSessionIds }
+        val unplayedFavs = libraryStore.getFavorites().filter { it.videoId != activeId && it.videoId !in playedSessionIds }
+
         val pool = when {
-            relatedTracks.isNotEmpty() -> relatedTracks.filter { it.videoId != activeId }
-            discoverTracks.isNotEmpty() -> discoverTracks.filter { it.videoId != activeId }
-            else -> libraryStore.getFavorites().filter { it.videoId != activeId }
+            unplayedRelated.isNotEmpty() -> unplayedRelated
+            unplayedDiscover.isNotEmpty() -> unplayedDiscover
+            unplayedFavs.isNotEmpty() -> unplayedFavs
+            else -> emptyList()
         }
-        if (pool.isEmpty()) {
-            Toast.makeText(this, R.string.music_queue_empty, Toast.LENGTH_SHORT).show()
+
+        if (pool.isNotEmpty()) {
+            val next = if (shuffleEnabled && pool.size > 1) {
+                pool[Random.nextInt(pool.size)]
+            } else {
+                pool.first()
+            }
+            playTrack(next, pushCurrent = true)
             return
         }
-        val next = if (shuffleEnabled && pool.size > 1) {
-            pool[Random.nextInt(pool.size)]
-        } else {
-            pool.first()
+
+        // All local tracks already played — refresh online with a brand-new song list!
+        refreshAndPlayFreshTrack(activeId)
+    }
+
+    private fun refreshAndPlayFreshTrack(activeId: String) {
+        relatedJob?.cancel()
+        binding.musicProgressBar.visibility = View.VISIBLE
+        binding.tvMusicSubtitle.text = "Finding new song…"
+        relatedJob = lifecycleScope.launch {
+            // 1) Try fresh related songs from Innertube
+            var fresh = if (activeId.isNotBlank()) {
+                InnertubeClientResolver.fetchRelatedMusicTracks(activeId, limit = 24)
+                    .filter { it.videoId != activeId && it.videoId !in playedSessionIds }
+            } else {
+                emptyList()
+            }
+
+            // 2) If related songs are also exhausted, fetch a fresh rotating music query online
+            if (fresh.isEmpty()) {
+                val pair = CATEGORY_ITEMS[categoryRefreshIndex % CATEGORY_ITEMS.size]
+                categoryRefreshIndex++
+                val searchFresh = InnertubeClientResolver.searchMusicTracks(pair.second, limit = 24)
+                val unplayedSearch = searchFresh.filter { it.videoId != activeId && it.videoId !in playedSessionIds }
+                fresh = if (unplayedSearch.isNotEmpty()) {
+                    unplayedSearch
+                } else {
+                    // Only reset older history after exhausting everything
+                    playedSessionIds.clear()
+                    if (activeId.isNotBlank()) playedSessionIds.add(activeId)
+                    searchFresh.filter { it.videoId != activeId }
+                }
+                if (fresh.isNotEmpty()) {
+                    discoverTracks = fresh
+                    activeCategoryQuery = pair.second
+                    styleCategoryChips()
+                }
+            }
+
+            if (isFinishing || isDestroyed) return@launch
+            binding.musicProgressBar.visibility = View.GONE
+            if (fresh.isEmpty()) {
+                Toast.makeText(this@MusicModeActivity, R.string.music_queue_empty, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            relatedTracks = fresh
+            renderCurrentTabList()
+            val pick = if (fresh.size > 1) fresh[Random.nextInt(fresh.size.coerceAtMost(6))] else fresh.first()
+            playTrack(pick, pushCurrent = true)
         }
-        playTrack(next, pushCurrent = true)
     }
 
     private fun playPreviousTrack() {
@@ -759,9 +826,9 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         }
 
         val cardBg = when {
-            isGold -> R.drawable.bg_gold_card
-            isDark -> R.drawable.bg_modern_card_glow_dark
-            else -> R.drawable.bg_modern_card_glow_light
+            isGold -> R.drawable.bg_music_deck_gold
+            isDark -> R.drawable.bg_music_deck_dark
+            else -> R.drawable.bg_music_deck_light
         }
         val pillBg = when {
             isGold -> R.drawable.bg_data_meters_pill_gold
@@ -1031,19 +1098,22 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         private var favCheck: (String) -> Boolean = { false }
         private var blockImages: Boolean = false
         private var goldTheme: Boolean = false
+        private var isDark: Boolean = false
 
         fun submit(
             tracks: List<MusicTrack>,
             activeVideoId: String,
             isFav: (String) -> Boolean,
             blockImages: Boolean,
-            goldTheme: Boolean
+            goldTheme: Boolean,
+            isDark: Boolean
         ) {
             this.items = tracks
             this.activeId = activeVideoId
             this.favCheck = isFav
             this.blockImages = blockImages
             this.goldTheme = goldTheme
+            this.isDark = isDark
             notifyDataSetChanged()
         }
 
@@ -1057,16 +1127,37 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             val b = holder.binding
             val ctx = b.root.context
             val isCurrent = item.videoId == activeId
+            val accent = if (goldTheme) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
+            val titleColor = when {
+                isCurrent && goldTheme -> LiquidGlassHelper.GOLD_HIGHLIGHT
+                goldTheme -> Color.parseColor("#FFF4C2")
+                isCurrent && isDark -> Color.parseColor("#A7F3D0")
+                isCurrent -> Color.parseColor("#065F46")
+                else -> ContextCompat.getColor(ctx, R.color.text_primary)
+            }
+            val metaColor = when {
+                goldTheme -> Color.parseColor("#C9B57C")
+                isCurrent && !isDark -> Color.parseColor("#047857")
+                else -> ContextCompat.getColor(ctx, R.color.text_secondary)
+            }
+
             b.tvTrackTitle.text = item.title
+            b.tvTrackTitle.setTextColor(titleColor)
             b.tvTrackMeta.text = listOf(item.channel, item.durationText)
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
                 .ifBlank { "Audio" }
+            b.tvTrackMeta.setTextColor(metaColor)
+
+            b.viewActiveBar.visibility = if (isCurrent) View.VISIBLE else View.GONE
+            b.viewActiveBar.backgroundTintList = ColorStateList.valueOf(accent)
+
             b.trackItemRoot.setBackgroundResource(
                 when {
-                    isCurrent && goldTheme -> R.drawable.bg_gold_pill
+                    isCurrent && goldTheme -> R.drawable.bg_music_track_active_gold
+                    isCurrent && isDark -> R.drawable.bg_music_track_active_dark
+                    isCurrent -> R.drawable.bg_music_track_active_light
                     goldTheme -> R.drawable.bg_gold_card
-                    isCurrent -> R.drawable.bg_modern_card_glow_dark
                     else -> R.drawable.bg_card_rounded
                 }
             )
@@ -1101,14 +1192,14 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         const val EXTRA_RESUME_POS_SEC = "extra_resume_pos_sec"
 
         private val CATEGORY_ITEMS = listOf(
-            "Trending" to "trending music",
-            "Hindi" to "hindi songs audio",
-            "Bollywood" to "bollywood music hits",
-            "Punjabi" to "punjabi songs",
-            "Lo-Fi" to "lofi chill beats",
-            "Workout" to "workout music mix",
-            "Devotional" to "bhajan devotional songs",
-            "English" to "english pop songs"
+            "Trending" to "trending new song official audio",
+            "Hindi" to "latest hindi song official",
+            "Bollywood" to "new bollywood single song",
+            "Punjabi" to "latest punjabi song official",
+            "Lo-Fi" to "lofi chill single track",
+            "Workout" to "energetic workout song",
+            "Devotional" to "bhajan devotional song",
+            "English" to "new english pop single"
         )
     }
 }
