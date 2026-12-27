@@ -11,6 +11,7 @@
         sponsorBlockEnabled: true,
         backgroundAudio: true,
         hideShorts: false,
+        shortsFullscreen: false,
         darkMode: false,
         goldTheme: false,
         liquidGlass: false,
@@ -99,6 +100,7 @@
         syncMotionCss();
         syncCosmeticCss();
         syncShortsVisibility();
+        syncShortsChromeMode();
         syncAudioOnlyState();
         applyPlaybackPrefsToVideo();
         injectInYouTubeQualityControls();
@@ -828,6 +830,89 @@
         'html[data-ts-shorts="true"] .reel-video-in-sequence {' +
         '  height: 100vh !important;' +
         '  height: 100dvh !important;' +
+        '}' +
+        /* Clean distraction-free Shorts Fullscreen: hide Like, Dislike, Comment, Share, Subscribe, Channel, Title, Sound & 3-dot menu */
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-pivot-bar-renderer {' +
+        '  display: none !important;' +
+        '  height: 0 !important;' +
+        '}' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-page,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] .reel-video-in-sequence,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] #player-container-id,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] .player-container {' +
+        '  background: #000000 !important;' +
+        '  padding-bottom: 0 !important;' +
+        '  margin-bottom: 0 !important;' +
+        '}' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-player-overlay-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-player-overlay-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-player-overlay-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-player-overlay-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-overlay-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-player-header-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-player-header-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-player-controls,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-page-header-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] shorts-page-header-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-action-bar-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-action-bar-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-channel-bar-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] yt-reel-channel-bar-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-channel-bar-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-metapanel-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] yt-reel-metapanel-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-metapanel-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-sound-metadata-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] yt-reel-sound-metadata-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-sound-metadata-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] shorts-video-title-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-pivot-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-subscribe-button-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-like-button-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] like-button-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-overlay-button-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] overlay-button-view-model,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer ytm-menu-renderer,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .reel-player-overlay-actions,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .reel-player-overlay-main-content,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .reel-player-header-actions,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .reel-player-header-content,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .shorts-action-bar,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .shorts-overlay,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .overlay-metadata,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .player-controls-top,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .player-controls-content,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .bottom-gradient,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .top-gradient,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .reel-player-gradient,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer .player-overlay-scrim,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="gradient-scrim"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="reel-player-overlay"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="shorts-player-controls"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="action-bar"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="channel-bar"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="sound-metadata"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer [class*="metapanel"],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-page button[aria-label*="More" i],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-page button[aria-label*="menu" i],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer button[aria-label*="More" i],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer button[aria-label*="menu" i],' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-player-overlay-renderer::before,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-player-overlay-renderer::after,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-player-overlay-renderer::before,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] reel-player-overlay-renderer::after {' +
+        '  opacity: 0 !important;' +
+        '  visibility: hidden !important;' +
+        '  pointer-events: none !important;' +
+        '  background: none !important;' +
+        '}' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-shorts-page video,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] ytm-reel-video-renderer video,' +
+        'html[data-ts-shorts="true"][data-ts-shorts-fullscreen="true"] #shorts-player video {' +
+        '  opacity: 1 !important;' +
+        '  visibility: visible !important;' +
+        '  pointer-events: auto !important;' +
         '}';
 
     function syncShortsChromeMode(isShortsOverride) {
@@ -843,15 +928,28 @@
             existing.textContent = SHORTS_CHROME_CSS;
             var parent = document.head || document.documentElement;
             if (parent) parent.appendChild(existing);
+        } else if (existing.textContent !== SHORTS_CHROME_CSS) {
+            existing.textContent = SHORTS_CHROME_CSS;
         }
         if (document.documentElement) {
             if (isShorts) {
                 document.documentElement.setAttribute('data-ts-shorts', 'true');
+                if (state.config.shortsFullscreen) {
+                    document.documentElement.setAttribute('data-ts-shorts-fullscreen', 'true');
+                } else {
+                    document.documentElement.removeAttribute('data-ts-shorts-fullscreen');
+                }
             } else {
                 document.documentElement.removeAttribute('data-ts-shorts');
+                document.documentElement.removeAttribute('data-ts-shorts-fullscreen');
             }
         }
     }
+
+    window.__tubeShieldSetShortsFullscreen = function (enabled) {
+        state.config.shortsFullscreen = !!enabled;
+        syncShortsChromeMode();
+    };
 
     function maybeAutoApplyShortsQuality() {
         var isShorts = isShortsUrl(window.location.href);

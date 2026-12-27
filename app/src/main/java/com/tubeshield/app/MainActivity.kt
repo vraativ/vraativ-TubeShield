@@ -378,9 +378,13 @@ class MainActivity :
         binding.webView.onResume()
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldOnAppBackgrounded) { window.__tubeShieldOnAppBackgrounded(false); } " +
-                "if (window.__tubeShieldSetNativeBoostActive) { window.__tubeShieldSetNativeBoostActive($nativeActive); }",
+                "if (window.__tubeShieldSetNativeBoostActive) { window.__tubeShieldSetNativeBoostActive($nativeActive); } " +
+                "if (window.__tubeShieldSetShortsFullscreen) { window.__tubeShieldSetShortsFullscreen($shortsFullscreenActive); }",
             null
         )
+        if (shortsFullscreenActive && isShortsPage && customView == null) {
+            enterFullscreenSystemUi()
+        }
         if (currentSettings.audioOnlyMode && audioOnlyPlayer.isActiveFor(currentVideoId)) {
             binding.btnAudioPlayPause.setImageResource(
                 if (audioOnlyPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
@@ -552,6 +556,10 @@ class MainActivity :
                 exitFullscreenSystemUi()
             }
         }
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetShortsFullscreen) { window.__tubeShieldSetShortsFullscreen($active); }",
+            null
+        )
         ViewCompat.requestApplyInsets(binding.rootContainer)
     }
 
@@ -1197,7 +1205,7 @@ class MainActivity :
             }
 
             val shortsTop = if (shortsFullscreenActive) {
-                maxOf(dpToPx(12), cutout.top + dpToPx(8))
+                maxOf(dpToPx(20), cutout.top + dpToPx(10))
             } else {
                 bars.top + dpToPx(60)
             }
@@ -1324,6 +1332,7 @@ class MainActivity :
             put("sponsorBlockEnabled", s.sponsorBlockEnabled)
             put("backgroundAudio", s.backgroundAudioEnabled)
             put("hideShorts", s.hideShorts)
+            put("shortsFullscreen", shortsFullscreenActive)
             put("darkMode", s.darkModeEnabled)
             put("goldTheme", s.goldenThemeEnabled)
             put("liquidGlass", s.liquidGlassEnabled)
