@@ -794,8 +794,62 @@
         });
     }
 
+    var SHORTS_CHROME_CSS =
+        'html[data-ts-shorts="true"] ytm-mobile-topbar-renderer,' +
+        'html[data-ts-shorts="true"] ytm-mobile-topbar-renderer::after,' +
+        'html[data-ts-shorts="true"] #header-bar,' +
+        'html[data-ts-shorts="true"] header.mobile-topbar-header,' +
+        'html[data-ts-shorts="true"] .mobile-topbar-header,' +
+        'html[data-ts-shorts="true"] .mobile-topbar-header-background,' +
+        'html[data-ts-shorts="true"] ytm-app > .header-bar {' +
+        '  display: none !important;' +
+        '  height: 0 !important;' +
+        '  min-height: 0 !important;' +
+        '  max-height: 0 !important;' +
+        '  overflow: hidden !important;' +
+        '  visibility: hidden !important;' +
+        '  pointer-events: none !important;' +
+        '}' +
+        'html[data-ts-shorts="true"] ytm-app {' +
+        '  --ytm-header-bar-height: 0px !important;' +
+        '  padding-top: 0 !important;' +
+        '  margin-top: 0 !important;' +
+        '}' +
+        'html[data-ts-shorts="true"] #app,' +
+        'html[data-ts-shorts="true"] #page-manager,' +
+        'html[data-ts-shorts="true"] ytm-shorts-page,' +
+        'html[data-ts-shorts="true"] .page-container,' +
+        'html[data-ts-shorts="true"] ytm-reel-video-renderer {' +
+        '  padding-top: 0 !important;' +
+        '  margin-top: 0 !important;' +
+        '}';
+
+    function syncShortsChromeMode(isShortsOverride) {
+        var isShorts = (typeof isShortsOverride === 'boolean')
+            ? isShortsOverride
+            : isShortsUrl(window.location.href);
+        var styleId = 'tubeshield-shorts-chrome-css';
+        var existing = document.getElementById(styleId);
+        if (!existing) {
+            existing = document.createElement('style');
+            existing.id = styleId;
+            existing.type = 'text/css';
+            existing.textContent = SHORTS_CHROME_CSS;
+            var parent = document.head || document.documentElement;
+            if (parent) parent.appendChild(existing);
+        }
+        if (document.documentElement) {
+            if (isShorts) {
+                document.documentElement.setAttribute('data-ts-shorts', 'true');
+            } else {
+                document.documentElement.removeAttribute('data-ts-shorts');
+            }
+        }
+    }
+
     function maybeAutoApplyShortsQuality() {
         var isShorts = isShortsUrl(window.location.href);
+        syncShortsChromeMode(isShorts);
         if (isShorts !== state.lastShortsState) {
             state.lastShortsState = isShorts;
             if (bridge && bridge.onShortsModeChanged) {
@@ -1956,6 +2010,7 @@
             reportWatchHistory(true);
             state.cachedVideo = null;
             state.cachedPlayer = null;
+            syncShortsChromeMode();
             setTimeout(function () {
                 checkVideoId(false);
                 reportWatchHistory(false);
@@ -2173,6 +2228,7 @@
     window.__tubeShieldBooted = true;
     installNavigationHooks();
     installVoiceSearchHook();
+    syncShortsChromeMode();
     if (window.__TUBESHIELD_INIT__) {
         applyConfig(window.__TUBESHIELD_INIT__);
     } else {
