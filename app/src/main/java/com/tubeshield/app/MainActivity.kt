@@ -165,6 +165,12 @@ class MainActivity :
     private val splashDismissRunnable = Runnable {
         dismissSplashOverlay()
     }
+    private var activeUpdateBannerInfo: com.tubeshield.app.update.UpdateInfo? = null
+    private var pendingUpdateBannerInfo: com.tubeshield.app.update.UpdateInfo? = null
+    private var updateBannerCountdownAnim: android.animation.ObjectAnimator? = null
+    private val dismissUpdateBannerRunnable = Runnable {
+        hideUpdatePopupBanner()
+    }
     private var dataMeterBaselineBytes: Long = -1L
     private var dataMeterPrevBytes: Long = -1L
     private var dataMeterPrevSampleMs: Long = 0L
@@ -337,6 +343,7 @@ class MainActivity :
         )
 
         setupTopBar()
+        setupUpdatePopupBanner()
         setupAudioOnlyBar()
         setupWebView()
         setupFullscreenZoom()
@@ -371,7 +378,7 @@ class MainActivity :
             if (!isFinishing && !isDestroyed) {
                 maybeCheckForUpdatesOnLaunch()
             }
-        }, 2500L)
+        }, 2900L)
     }
 
     private fun playSplashScreenAnimation() {
@@ -452,6 +459,12 @@ class MainActivity :
                 if (pendingOpenMusicModeOnSplashEnd) {
                     pendingOpenMusicModeOnSplashEnd = false
                     openStandaloneMusicMode()
+                } else {
+                    val info = pendingUpdateBannerInfo
+                    if (info != null) {
+                        pendingUpdateBannerInfo = null
+                        showUpdatePopupBanner(info)
+                    }
                 }
             }
             .start()
@@ -611,6 +624,14 @@ class MainActivity :
         mainHandler.removeCallbacks(hideZoomPillRunnable)
         mainHandler.removeCallbacks(viewportResetRunnable)
         mainHandler.removeCallbacks(splashDismissRunnable)
+        mainHandler.removeCallbacks(dismissUpdateBannerRunnable)
+        updateBannerCountdownAnim?.cancel()
+        updateBannerCountdownAnim = null
+        MotionHelper.stopLogoFloatMotion(binding.ivUpdateBannerIcon)
+        binding.updatePopupBanner.animate().cancel()
+        binding.tvUpdateBannerTitle.animate().cancel()
+        binding.tvUpdateBannerSubtitle.animate().cancel()
+        binding.btnUpdateBannerNow.animate().cancel()
         binding.splashOverlay.animate().cancel()
         binding.splashContent.animate().cancel()
         binding.tvSplashTitle.animate().cancel()
@@ -1559,6 +1580,13 @@ class MainActivity :
                 shortsLp.topMargin = shortsTop
                 shortsLp.marginEnd = shortsEnd
                 binding.shortsControlsRow.layoutParams = shortsLp
+            }
+
+            val updateTop = bars.top + dpToPx(54)
+            val updateLp = binding.updatePopupBanner.layoutParams as? ViewGroup.MarginLayoutParams
+            if (updateLp != null && updateLp.topMargin != updateTop) {
+                updateLp.topMargin = updateTop
+                binding.updatePopupBanner.layoutParams = updateLp
             }
 
             val dsBottom = maxOf(bars.bottom, ime.bottom) + dpToPx(64)
@@ -3098,25 +3126,233 @@ class MainActivity :
 
     private fun maybeCheckForUpdatesOnLaunch() {
         val lastCheck = prefsManager.getLastUpdateCheckMs()
-        val sixHoursMs = 6L * 60L * 60L * 1000L
-        if (System.currentTimeMillis() - lastCheck < sixHoursMs) return
+        val fiveMinutesMs = 5L * 60L * 1000L
+        if (System.currentTimeMillis() - lastCheck < fiveMinutesMs) return
         checkForAppUpdates(manual = false)
+    }
+
+    private fun setupUpdatePopupBanner() {
+        val anim = { currentSettings.animationsEnabled }
+        val haptics = { currentSettings.hapticsEnabled }
+        listOf(
+            binding.btnUpdateBannerClose,
+            binding.btnUpdateBannerLater,
+            binding.btnUpdateBannerNow
+        ).forEach { MotionHelper.attachPressSpring(it, anim, haptics) }
+
+        binding.btnUpdateBannerClose.setOnClickListener {
+            hideUpdatePopupBanner()
+        }
+        binding.btnUpdateBannerLater.setOnClickListener {
+            hideUpdatePopupBanner()
+        }
+        binding.btnUpdateBannerNow.setOnClickListener {
+            val info = activeUpdateBannerInfo ?: return@setOnClickListener
+            hideUpdatePopupBanner()
+            if (!com.tubeshield.app.update.AppUpdater.canInstallPackages(this)) {
+                Toast.makeText(this, R.string.update_install_permission, Toast.LENGTH_LONG).show()
+                com.tubeshield.app.update.AppUpdater.openInstallPermissionSettings(this)
+            } else {
+                startUpdateDownload(info)
+            }
+        }
+    }
+
+    private fun formatBannerFeatures(releaseNotes: String): String {
+        val lines = releaseNotes
+            .lineSequence()
+            .map { raw ->
+                raw.trim()
+                    .replace(Regex("^#+\\s*"), "")
+                    .replace(Regex("^[-*•]+\\s*"), "")
+                    .replace(Regex("^\\d+\\.\\s*"), "")
+                    .replace("**", "")
+                    .replace("`", "")
+                    .trim()
+            }
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("Full Changelog", ignoreCase = true) &&
+                    !line.startsWith("What's Changed", ignoreCase = true) &&
+                    !line.startsWith("http://", ignoreCase = true) &&
+                    !line.startsWith("https://", ignoreCase = true)
+            }
+            .take(3)
+            .map { line -> "• ${if (line.length > 72) line.take(69).trimEnd() + "…" else line}" }
+            .toList()
+        return if (lines.isNotEmpty()) {
+            lines.joinToString("\n")
+        } else {
+            "• Bug fixes & performance improvements"
+        }
+    }
+
+    private fun showUpdatePopupBanner(info: com.tubeshield.app.update.UpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        if (binding.splashOverlay.visibility == View.VISIBLE) {
+            pendingUpdateBannerInfo = info
+            return
+        }
+        activeUpdateBannerInfo = info
+
+        val ctx = themedContext()
+        val isGold = currentSettings.goldenThemeEnabled
+        val isDark = currentSettings.darkModeEnabled
+        val accent = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
+        val titleColor = if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(ctx, R.color.text_primary)
+        val subColor = if (isGold) Color.parseColor("#E7D6A0") else ContextCompat.getColor(ctx, R.color.text_secondary)
+        val btnTextOnAccent = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else Color.WHITE
+
+        binding.updatePopupBanner.setBackgroundResource(
+            when {
+                isGold -> R.drawable.bg_gold_card
+                isDark -> R.drawable.bg_modern_card_glow_dark
+                else -> R.drawable.bg_modern_card_glow_light
+            }
+        )
+        binding.ivUpdateBannerIcon.imageTintList = ColorStateList.valueOf(accent)
+        binding.tvUpdateBannerTitle.setTextColor(titleColor)
+        binding.tvUpdateBannerSubtitle.setTextColor(subColor)
+        binding.btnUpdateBannerClose.imageTintList = ColorStateList.valueOf(subColor)
+        binding.btnUpdateBannerLater.setTextColor(subColor)
+        binding.btnUpdateBannerLater.strokeColor = ColorStateList.valueOf(
+            if (isGold) Color.parseColor("#59F5C542") else ContextCompat.getColor(ctx, R.color.stroke_subtle)
+        )
+        binding.btnUpdateBannerNow.backgroundTintList = ColorStateList.valueOf(accent)
+        binding.btnUpdateBannerNow.setTextColor(btnTextOnAccent)
+        binding.updateBannerCountdown.progressTintList = ColorStateList.valueOf(accent)
+
+        val sizeLabel = if (info.apkSizeBytes > 0L) " · ${VideoDownloadHelper.formatBytes(info.apkSizeBytes)}" else ""
+        binding.tvUpdateBannerTitle.text = "New Update · v${info.versionName}$sizeLabel"
+        binding.tvUpdateBannerSubtitle.text = formatBannerFeatures(info.releaseNotes)
+
+        mainHandler.removeCallbacks(dismissUpdateBannerRunnable)
+        updateBannerCountdownAnim?.cancel()
+        binding.updateBannerCountdown.progress = 1000
+
+        val banner = binding.updatePopupBanner
+        banner.animate().cancel()
+        MotionHelper.stopLogoFloatMotion(binding.ivUpdateBannerIcon)
+        val slideOffset = -dpToPx(120).toFloat()
+        val springIn = android.view.animation.PathInterpolator(0.18f, 0.9f, 0.24f, 1.08f)
+        val easeOut = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+
+        banner.alpha = 0f
+        banner.translationY = slideOffset
+        banner.scaleX = 0.93f
+        banner.scaleY = 0.93f
+        banner.visibility = View.VISIBLE
+        banner.bringToFront()
+        banner.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(420L)
+            .setInterpolator(springIn)
+            .withLayer()
+            .withEndAction {
+                if (!isFinishing && !isDestroyed && banner.visibility == View.VISIBLE) {
+                    MotionHelper.startLogoFloatMotion(
+                        binding.ivUpdateBannerIcon,
+                        currentSettings.animationsEnabled
+                    )
+                }
+            }
+            .start()
+
+        // Smooth staggered glide for title/features and action buttons
+        binding.tvUpdateBannerTitle.animate().cancel()
+        binding.tvUpdateBannerTitle.alpha = 0f
+        binding.tvUpdateBannerTitle.translationY = -dpToPx(6).toFloat()
+        binding.tvUpdateBannerTitle.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(80L)
+            .setDuration(280L)
+            .setInterpolator(easeOut)
+            .start()
+
+        binding.tvUpdateBannerSubtitle.animate().cancel()
+        binding.tvUpdateBannerSubtitle.alpha = 0f
+        binding.tvUpdateBannerSubtitle.translationY = -dpToPx(4).toFloat()
+        binding.tvUpdateBannerSubtitle.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(130L)
+            .setDuration(300L)
+            .setInterpolator(easeOut)
+            .start()
+
+        binding.btnUpdateBannerNow.animate().cancel()
+        binding.btnUpdateBannerNow.scaleX = 0.88f
+        binding.btnUpdateBannerNow.scaleY = 0.88f
+        binding.btnUpdateBannerNow.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setStartDelay(150L)
+            .setDuration(320L)
+            .setInterpolator(springIn)
+            .start()
+
+        updateBannerCountdownAnim = android.animation.ObjectAnimator.ofInt(
+            binding.updateBannerCountdown,
+            "progress",
+            1000,
+            0
+        ).apply {
+            duration = UPDATE_BANNER_AUTO_DISMISS_MS
+            interpolator = android.view.animation.LinearInterpolator()
+            start()
+        }
+        mainHandler.postDelayed(dismissUpdateBannerRunnable, UPDATE_BANNER_AUTO_DISMISS_MS)
+    }
+
+    private fun hideUpdatePopupBanner() {
+        mainHandler.removeCallbacks(dismissUpdateBannerRunnable)
+        updateBannerCountdownAnim?.cancel()
+        updateBannerCountdownAnim = null
+        MotionHelper.stopLogoFloatMotion(binding.ivUpdateBannerIcon)
+        val banner = binding.updatePopupBanner
+        if (banner.visibility != View.VISIBLE) return
+        val slideOffset = -dpToPx(110).toFloat()
+        banner.animate().cancel()
+        banner.animate()
+            .alpha(0f)
+            .translationY(slideOffset)
+            .scaleX(0.95f)
+            .scaleY(0.95f)
+            .setDuration(260L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f))
+            .withLayer()
+            .withEndAction {
+                banner.visibility = View.GONE
+                banner.translationY = 0f
+                banner.scaleX = 1f
+                banner.scaleY = 1f
+            }
+            .start()
     }
 
     private fun checkForAppUpdates(manual: Boolean) {
         if (manual) {
             Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
         }
-        prefsManager.setLastUpdateCheckMs(System.currentTimeMillis())
         lifecycleScope.launch {
             val result = com.tubeshield.app.update.AppUpdater.checkForUpdates(this@MainActivity)
             if (isFinishing || isDestroyed) return@launch
             val currentVersion = com.tubeshield.app.update.AppUpdater.getCurrentVersionName(this@MainActivity)
             when (result) {
                 is com.tubeshield.app.update.UpdateCheckResult.Available -> {
-                    showUpdateAvailableDialog(result.info)
+                    prefsManager.setLastUpdateCheckMs(System.currentTimeMillis())
+                    if (manual) {
+                        showUpdateAvailableDialog(result.info)
+                    } else {
+                        showUpdatePopupBanner(result.info)
+                    }
                 }
                 is com.tubeshield.app.update.UpdateCheckResult.UpToDate -> {
+                    prefsManager.setLastUpdateCheckMs(System.currentTimeMillis())
                     if (manual) {
                         Toast.makeText(
                             this@MainActivity,
@@ -3126,6 +3362,7 @@ class MainActivity :
                     }
                 }
                 is com.tubeshield.app.update.UpdateCheckResult.NoReleasePublished -> {
+                    prefsManager.setLastUpdateCheckMs(System.currentTimeMillis())
                     if (manual) {
                         Toast.makeText(this@MainActivity, R.string.update_no_release, Toast.LENGTH_LONG).show()
                     }
@@ -3257,5 +3494,6 @@ class MainActivity :
     companion object {
         private const val HOME_URL = "https://m.youtube.com"
         private const val JS_BRIDGE_NAME = "TubeShieldBridge"
+        private const val UPDATE_BANNER_AUTO_DISMISS_MS = 5_000L
     }
 }
