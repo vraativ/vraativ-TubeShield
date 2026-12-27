@@ -15,11 +15,11 @@ header.mobile-topbar-header,
 .mobile-topbar-header {
     background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.78) 0%,
-        rgba(241, 246, 253, 0.66) 100%
+        rgba(255, 255, 255, 0.90) 0%,
+        rgba(241, 246, 253, 0.86) 100%
     ) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(150%) !important;
-    backdrop-filter: blur(12px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(6px) saturate(135%) !important;
+    backdrop-filter: blur(6px) saturate(135%) !important;
     transform: translateZ(0);
     border-bottom: 1px solid rgba(255, 255, 255, 0.85) !important;
     box-shadow:
@@ -65,11 +65,11 @@ ytm-pivot-bar-renderer,
 ytm-pivot-bar-renderer {
     background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.76) 0%,
-        rgba(240, 246, 254, 0.86) 100%
+        rgba(255, 255, 255, 0.90) 0%,
+        rgba(240, 246, 254, 0.94) 100%
     ) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
-    backdrop-filter: blur(14px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(6px) saturate(135%) !important;
+    backdrop-filter: blur(6px) saturate(135%) !important;
     transform: translateZ(0);
     border-top: 1px solid rgba(255, 255, 255, 0.9) !important;
     box-shadow:

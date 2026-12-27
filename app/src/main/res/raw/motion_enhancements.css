@@ -37,15 +37,22 @@
 /* Smooth staggered scroll-reveal for feed cards (driven by lightweight IntersectionObserver) */
 .ts-reveal-pending {
     opacity: 0.01;
-    transform: translate3d(0, 14px, 0) scale(0.99);
+    transform: translate3d(0, 10px, 0);
 }
 
 .ts-reveal-in {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
     transition:
-        opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        opacity 0.17s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.20s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Isolate feed cards to stop scroll-time layout/paint cascades */
+ytm-video-with-context-renderer,
+ytm-compact-video-renderer {
+    contain: layout style;
+    touch-action: manipulation;
 }
 
 /* Modern sleek rounded thumbnails with subtle press scale */
@@ -55,7 +62,7 @@ ytm-thumbnail-cover,
 .media-item-thumbnail-container {
     border-radius: 14px !important;
     overflow: hidden !important;
-    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 ytm-video-with-context-renderer:active ytm-thumbnail-cover,
@@ -63,10 +70,11 @@ ytm-compact-video-renderer:active .video-thumbnail-container-compact {
     transform: scale(0.975);
 }
 
-/* Gentle pulse while YouTube skeleton placeholders wait for network thumbnails */
+/* Lightweight static skeleton placeholder (avoids continuous GPU repaints during slow loads) */
 .skeleton-bg-color,
 ytm-thumbnail-cover:empty {
-    animation: tsShimmerPulse 1.4s ease-in-out infinite;
+    animation: none;
+    opacity: 0.85;
 }
 
 /* Smooth popup / action sheet / dialog / panel entrance */

@@ -9,6 +9,7 @@ data class AppSettings(
     val backgroundAudioEnabled: Boolean = true,
     val hideShorts: Boolean = false,
     val darkModeEnabled: Boolean = false,
+    val goldenThemeEnabled: Boolean = false,
     val liquidGlassEnabled: Boolean = false,
     val preferredVideoQuality: String = "auto",
     val preferredShortsQuality: String = "auto",

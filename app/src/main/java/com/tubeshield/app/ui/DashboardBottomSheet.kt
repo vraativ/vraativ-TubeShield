@@ -124,7 +124,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             b,
             settings.liquidGlassEnabled,
             settings.darkModeEnabled,
-            originalSheetBg
+            originalSheetBg,
+            goldTheme = settings.goldenThemeEnabled
         )
     }
 
@@ -138,7 +139,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         val settings = prefsManager.getSettings()
         updatingUi = true
 
-        // Apply Liquid Glass or Classic look live
+        // Apply Liquid Glass, Gold Premium, or Classic look live
         val sheetContainer = (dialog as? BottomSheetDialog)
             ?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
         if (originalSheetBg == null && sheetContainer?.background != null) {
@@ -150,18 +151,27 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             b,
             settings.liquidGlassEnabled,
             settings.darkModeEnabled,
-            originalSheetBg
+            originalSheetBg,
+            goldTheme = settings.goldenThemeEnabled
         )
-        styleCategoryChips(settings.liquidGlassEnabled, settings.darkModeEnabled)
+        styleCategoryChips(settings.liquidGlassEnabled, settings.darkModeEnabled, settings.goldenThemeEnabled)
 
         // Master status header
-        val activeColor = ContextCompat.getColor(
-            requireContext(),
-            if (settings.masterEnabled) R.color.shield_active else R.color.shield_paused
-        )
+        val activeColor = if (settings.goldenThemeEnabled) {
+            LiquidGlassHelper.GOLD_ACCENT
+        } else {
+            ContextCompat.getColor(
+                requireContext(),
+                if (settings.masterEnabled) R.color.shield_active else R.color.shield_paused
+            )
+        }
         b.switchMaster.isChecked = settings.masterEnabled
         b.shieldCircle.setBackgroundResource(
-            if (settings.masterEnabled) R.drawable.bg_shield_pill_active else R.drawable.bg_shield_pill_paused
+            when {
+                settings.goldenThemeEnabled -> R.drawable.bg_gold_pill
+                settings.masterEnabled -> R.drawable.bg_shield_pill_active
+                else -> R.drawable.bg_shield_pill_paused
+            }
         )
         b.ivMasterShield.imageTintList = ColorStateList.valueOf(activeColor)
         b.tvMasterStatusTitle.setText(
@@ -197,7 +207,11 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
 
         // Appearance, Quality & Speed
         b.toggleThemeMode.check(
-            if (settings.darkModeEnabled) R.id.btnThemeDark else R.id.btnThemeLight
+            when {
+                settings.goldenThemeEnabled -> R.id.btnThemeGold
+                settings.darkModeEnabled -> R.id.btnThemeDark
+                else -> R.id.btnThemeLight
+            }
         )
         b.switchLiquidGlass.isChecked = settings.liquidGlassEnabled
         selectedVideoQuality = ShortsQualityHelper.normalizeId(settings.preferredVideoQuality)
@@ -285,26 +299,26 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             group.addView(chip)
         }
         val settings = prefsManager.getSettings()
-        styleCategoryChips(settings.liquidGlassEnabled, settings.darkModeEnabled)
+        styleCategoryChips(settings.liquidGlassEnabled, settings.darkModeEnabled, settings.goldenThemeEnabled)
     }
 
-    private fun styleCategoryChips(liquidGlass: Boolean, isDark: Boolean) {
+    private fun styleCategoryChips(liquidGlass: Boolean, isDark: Boolean, goldTheme: Boolean = false) {
         val ctx = requireContext()
-        val activeBg = if (liquidGlass) {
-            if (isDark) Color.parseColor("#4710B981") else Color.parseColor("#2B059669")
-        } else {
-            ContextCompat.getColor(ctx, R.color.shield_active_bg)
+        val activeBg = when {
+            goldTheme -> LiquidGlassHelper.GOLD_BG_TINT
+            liquidGlass -> if (isDark) Color.parseColor("#4710B981") else Color.parseColor("#2B059669")
+            else -> ContextCompat.getColor(ctx, R.color.shield_active_bg)
         }
-        val inactiveBg = if (liquidGlass) {
-            if (isDark) Color.parseColor("#24FFFFFF") else Color.parseColor("#88FFFFFF")
-        } else {
-            ContextCompat.getColor(ctx, R.color.bg_card)
+        val inactiveBg = when {
+            goldTheme -> Color.parseColor("#18F5C542")
+            liquidGlass -> if (isDark) Color.parseColor("#24FFFFFF") else Color.parseColor("#88FFFFFF")
+            else -> ContextCompat.getColor(ctx, R.color.bg_card)
         }
-        val activeStroke = ContextCompat.getColor(ctx, R.color.shield_active)
-        val inactiveStroke = if (liquidGlass) {
-            if (isDark) Color.parseColor("#3DFFFFFF") else Color.parseColor("#CCFFFFFF")
-        } else {
-            ContextCompat.getColor(ctx, R.color.stroke_subtle)
+        val activeStroke = if (goldTheme) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
+        val inactiveStroke = when {
+            goldTheme -> Color.parseColor("#4DF5C542")
+            liquidGlass -> if (isDark) Color.parseColor("#3DFFFFFF") else Color.parseColor("#CCFFFFFF")
+            else -> ContextCompat.getColor(ctx, R.color.stroke_subtle)
         }
         val textPrimary = ContextCompat.getColor(ctx, R.color.text_primary)
         val textSecondary = ContextCompat.getColor(ctx, R.color.text_secondary)
@@ -536,7 +550,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             sponsorBlockEnabled = b.switchSponsorBlock.isChecked,
             backgroundAudioEnabled = b.switchBackgroundAudio.isChecked,
             hideShorts = b.switchHideShorts.isChecked,
-            darkModeEnabled = b.toggleThemeMode.checkedButtonId == R.id.btnThemeDark,
+            darkModeEnabled = b.toggleThemeMode.checkedButtonId != R.id.btnThemeLight,
+            goldenThemeEnabled = b.toggleThemeMode.checkedButtonId == R.id.btnThemeGold,
             liquidGlassEnabled = b.switchLiquidGlass.isChecked,
             preferredVideoQuality = selectedVideoQuality,
             preferredShortsQuality = selectedShortsQuality,

@@ -5,18 +5,19 @@ import android.annotation.SuppressLint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.ProgressBar
 
 /**
  * Lightweight 120Hz GPU-only motion & haptic feedback helpers.
- * Only animates alpha, scaleX/Y, and translationX/Y so layout/measure never thrashes.
+ * Uses modern cubic-bezier curves + hardware layer promotion (.withLayer())
+ * and only animates alpha, scaleX/Y, and translationX/Y so layout never thrashes.
  */
 object MotionHelper {
 
-    private val decelerate = DecelerateInterpolator(1.6f)
-    private val overshoot = OvershootInterpolator(1.7f)
+    // Smooth iOS/Material-3-inspired spring-deceleration curves
+    private val smoothOut = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private val crispSpring = PathInterpolator(0.18f, 0.9f, 0.28f, 1.18f)
 
     fun tickHaptic(view: View, enabled: Boolean) {
         if (!enabled) return
@@ -30,7 +31,7 @@ object MotionHelper {
         view: View,
         animationsEnabled: () -> Boolean,
         hapticsEnabled: () -> Boolean,
-        pressedScale: Float = 0.92f
+        pressedScale: Float = 0.93f
     ) {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
@@ -40,8 +41,9 @@ object MotionHelper {
                         v.animate()
                             .scaleX(pressedScale)
                             .scaleY(pressedScale)
-                            .setDuration(75L)
-                            .setInterpolator(decelerate)
+                            .setDuration(65L)
+                            .setInterpolator(smoothOut)
+                            .withLayer()
                             .start()
                     }
                     tickHaptic(v, hapticsEnabled())
@@ -52,8 +54,9 @@ object MotionHelper {
                         v.animate()
                             .scaleX(1f)
                             .scaleY(1f)
-                            .setDuration(170L)
-                            .setInterpolator(overshoot)
+                            .setDuration(155L)
+                            .setInterpolator(crispSpring)
+                            .withLayer()
                             .start()
                     } else {
                         v.scaleX = 1f
@@ -69,16 +72,18 @@ object MotionHelper {
         if (!enabled) return
         view.animate().cancel()
         view.animate()
-            .scaleX(1.16f)
-            .scaleY(1.16f)
-            .setDuration(90L)
-            .setInterpolator(decelerate)
+            .scaleX(1.14f)
+            .scaleY(1.14f)
+            .setDuration(75L)
+            .setInterpolator(smoothOut)
+            .withLayer()
             .withEndAction {
                 view.animate()
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setDuration(180L)
-                    .setInterpolator(overshoot)
+                    .setDuration(155L)
+                    .setInterpolator(crispSpring)
+                    .withLayer()
                     .start()
             }
             .start()
@@ -99,9 +104,9 @@ object MotionHelper {
         if (show) {
             if (view.visibility != View.VISIBLE) {
                 view.alpha = 0f
-                view.translationY = -8f * density
-                view.scaleX = 0.92f
-                view.scaleY = 0.92f
+                view.translationY = -6f * density
+                view.scaleX = 0.94f
+                view.scaleY = 0.94f
                 view.visibility = View.VISIBLE
             }
             view.animate()
@@ -109,17 +114,19 @@ object MotionHelper {
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(190L)
-                .setInterpolator(overshoot)
+                .setDuration(165L)
+                .setInterpolator(crispSpring)
+                .withLayer()
                 .start()
         } else if (view.visibility == View.VISIBLE) {
             view.animate()
                 .alpha(0f)
-                .translationY(-6f * density)
-                .scaleX(0.92f)
-                .scaleY(0.92f)
-                .setDuration(130L)
-                .setInterpolator(decelerate)
+                .translationY(-5f * density)
+                .scaleX(0.94f)
+                .scaleY(0.94f)
+                .setDuration(115L)
+                .setInterpolator(smoothOut)
+                .withLayer()
                 .withEndAction { view.visibility = View.GONE }
                 .start()
         }
@@ -145,8 +152,8 @@ object MotionHelper {
             val current = bar.progress
             if (clamped > current) {
                 ObjectAnimator.ofInt(bar, "progress", current, clamped).apply {
-                    duration = 120L
-                    interpolator = decelerate
+                    duration = 100L
+                    interpolator = smoothOut
                     start()
                 }
             } else {
@@ -157,9 +164,9 @@ object MotionHelper {
             bar.animate().cancel()
             bar.animate()
                 .alpha(0f)
-                .setDuration(220L)
-                .setStartDelay(80L)
-                .setInterpolator(decelerate)
+                .setDuration(180L)
+                .setStartDelay(60L)
+                .setInterpolator(smoothOut)
                 .withEndAction {
                     bar.visibility = View.GONE
                     bar.alpha = 1f
@@ -175,13 +182,14 @@ object MotionHelper {
         views.forEachIndexed { idx, v ->
             v.animate().cancel()
             v.alpha = 0f
-            v.translationY = 12f * density
+            v.translationY = 10f * density
             v.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay((idx * 24L).coerceAtMost(140L))
-                .setDuration(200L)
-                .setInterpolator(decelerate)
+                .setStartDelay((idx * 16L).coerceAtMost(96L))
+                .setDuration(165L)
+                .setInterpolator(smoothOut)
+                .withLayer()
                 .start()
         }
     }
@@ -190,15 +198,16 @@ object MotionHelper {
         if (!enabled) return
         views.forEach { v ->
             v.animate().cancel()
-            v.scaleX = 0.94f
-            v.scaleY = 0.94f
-            v.alpha = 0.72f
+            v.scaleX = 0.95f
+            v.scaleY = 0.95f
+            v.alpha = 0.78f
             v.animate()
                 .scaleX(1f)
                 .scaleY(1f)
                 .alpha(1f)
-                .setDuration(180L)
-                .setInterpolator(overshoot)
+                .setDuration(155L)
+                .setInterpolator(crispSpring)
+                .withLayer()
                 .start()
         }
     }

@@ -43,6 +43,7 @@ class PrefsManager(context: Context) {
             backgroundAudioEnabled = prefs.getBoolean(KEY_BACKGROUND_AUDIO_ENABLED, true),
             hideShorts = prefs.getBoolean(KEY_HIDE_SHORTS, false),
             darkModeEnabled = prefs.getBoolean(KEY_DARK_MODE_ENABLED, false),
+            goldenThemeEnabled = prefs.getBoolean(KEY_GOLDEN_THEME_ENABLED, false),
             liquidGlassEnabled = prefs.getBoolean(KEY_LIQUID_GLASS_ENABLED, false),
             preferredVideoQuality = prefs.getString(KEY_PREFERRED_VIDEO_QUALITY, "auto") ?: "auto",
             preferredShortsQuality = prefs.getString(KEY_PREFERRED_SHORTS_QUALITY, "auto") ?: "auto",
@@ -74,6 +75,7 @@ class PrefsManager(context: Context) {
             .putBoolean(KEY_BACKGROUND_AUDIO_ENABLED, settings.backgroundAudioEnabled)
             .putBoolean(KEY_HIDE_SHORTS, settings.hideShorts)
             .putBoolean(KEY_DARK_MODE_ENABLED, settings.darkModeEnabled)
+            .putBoolean(KEY_GOLDEN_THEME_ENABLED, settings.goldenThemeEnabled)
             .putBoolean(KEY_LIQUID_GLASS_ENABLED, settings.liquidGlassEnabled)
             .putString(KEY_PREFERRED_VIDEO_QUALITY, settings.preferredVideoQuality)
             .putString(KEY_PREFERRED_SHORTS_QUALITY, settings.preferredShortsQuality)
@@ -241,6 +243,7 @@ class PrefsManager(context: Context) {
         private const val KEY_BACKGROUND_AUDIO_ENABLED = "background_audio_enabled"
         private const val KEY_HIDE_SHORTS = "hide_shorts"
         private const val KEY_DARK_MODE_ENABLED = "dark_mode_enabled"
+        private const val KEY_GOLDEN_THEME_ENABLED = "golden_theme_enabled"
         private const val KEY_LIQUID_GLASS_ENABLED = "liquid_glass_enabled"
         private const val KEY_PREFERRED_VIDEO_QUALITY = "preferred_video_quality"
         private const val KEY_PREFERRED_SHORTS_QUALITY = "preferred_shorts_quality"

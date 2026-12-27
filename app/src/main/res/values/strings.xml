@@ -54,6 +54,7 @@
     <string name="appearance_label">Appearance</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_gold">Gold</string>
     <string name="toggle_liquid_glass_title">Liquid Glass Theme</string>
     <string name="toggle_liquid_glass_desc">Frosted glass UI for TubeShield &amp; YouTube (Light &amp; Dark)</string>
     <string name="video_quality_label">Video Quality</string>
@@ -122,4 +123,5 @@
     <string name="update_install_permission">Please allow \"Install unknown apps\" for TubeShield once, then tap Update Now again.</string>
     <string name="update_install_failed">Could not open installer. Please try again.</string>
     <string name="version_label">Version v%1$s · GitHub Updates</string>
+    <string name="dashboard_watermark">pratik</string>
 </resources>

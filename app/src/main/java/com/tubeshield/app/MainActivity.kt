@@ -98,6 +98,7 @@ class MainActivity :
     private lateinit var hideShortsCssText: String
     private lateinit var liquidGlassLightCssText: String
     private lateinit var liquidGlassDarkCssText: String
+    private lateinit var goldenPremiumCssText: String
     private lateinit var motionCssText: String
     private lateinit var adBlockScriptText: String
     private lateinit var bgDocStartScriptText: String
@@ -231,6 +232,7 @@ class MainActivity :
         hideShortsCssText = readRawResource(R.raw.hide_shorts_styles)
         liquidGlassLightCssText = readRawResource(R.raw.liquid_glass_light)
         liquidGlassDarkCssText = readRawResource(R.raw.liquid_glass_dark)
+        goldenPremiumCssText = readRawResource(R.raw.golden_premium)
         motionCssText = readRawResource(R.raw.motion_enhancements)
         adBlockScriptText = readRawResource(R.raw.adblock_script)
         bgDocStartScriptText = readRawResource(R.raw.background_play_doc_start)
@@ -568,8 +570,13 @@ class MainActivity :
 
     private fun updateDownloadButtonTint() {
         val ctx = themedContext()
-        val colorRes = if (currentVideoId.isNotBlank()) R.color.shield_active else R.color.text_secondary
-        binding.btnDownload.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, colorRes))
+        val color = when {
+            currentSettings.goldenThemeEnabled && currentVideoId.isNotBlank() -> LiquidGlassHelper.GOLD_ACCENT
+            currentSettings.goldenThemeEnabled -> Color.parseColor("#E5C76B")
+            currentVideoId.isNotBlank() -> ContextCompat.getColor(ctx, R.color.shield_active)
+            else -> ContextCompat.getColor(ctx, R.color.text_secondary)
+        }
+        binding.btnDownload.imageTintList = ColorStateList.valueOf(color)
         binding.btnDownload.alpha = if (currentVideoId.isNotBlank()) 1f else 0.7f
     }
 
@@ -1136,7 +1143,11 @@ class MainActivity :
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
 
-        val bgPrimary = ContextCompat.getColor(themedContext(), R.color.bg_primary)
+        val bgPrimary = if (currentSettings.goldenThemeEnabled) {
+            Color.parseColor("#0A0803")
+        } else {
+            ContextCompat.getColor(themedContext(), R.color.bg_primary)
+        }
         window.decorView.setBackgroundColor(bgPrimary)
         LiquidGlassHelper.applyToMainChrome(
             ctx = themedContext(),
@@ -1144,7 +1155,8 @@ class MainActivity :
             liquidGlass = currentSettings.liquidGlassEnabled,
             isDark = currentSettings.darkModeEnabled,
             masterEnabled = currentSettings.masterEnabled,
-            inFullscreen = false
+            inFullscreen = false,
+            goldTheme = currentSettings.goldenThemeEnabled
         )
         binding.mainContent.visibility = View.VISIBLE
         updateShortsQualityPill(isShortsPage)
@@ -1189,6 +1201,7 @@ class MainActivity :
             put("backgroundAudio", s.backgroundAudioEnabled)
             put("hideShorts", s.hideShorts)
             put("darkMode", s.darkModeEnabled)
+            put("goldTheme", s.goldenThemeEnabled)
             put("liquidGlass", s.liquidGlassEnabled)
             put("preferredVideoQuality", s.preferredVideoQuality)
             put("preferredShortsQuality", s.preferredShortsQuality)
@@ -1204,6 +1217,7 @@ class MainActivity :
                 put("shortsCssText", hideShortsCssText)
                 put("liquidGlassLightCss", liquidGlassLightCssText)
                 put("liquidGlassDarkCss", liquidGlassDarkCssText)
+                put("goldenPremiumCss", goldenPremiumCssText)
                 put("motionCssText", motionCssText)
             }
         }.toString()
@@ -1221,16 +1235,17 @@ class MainActivity :
     }
 
     private fun applyAppTheme(isDark: Boolean) {
+        val isGold = currentSettings.goldenThemeEnabled
         AppCompatDelegate.setDefaultNightMode(
             if (isDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         )
 
         val ctx = themedContext()
-        val bgPrimary = ContextCompat.getColor(ctx, R.color.bg_primary)
-        val textPrimary = ContextCompat.getColor(ctx, R.color.text_primary)
-        val textSecondary = ContextCompat.getColor(ctx, R.color.text_secondary)
-        val shieldActive = ContextCompat.getColor(ctx, R.color.shield_active)
-        val badgeText = ContextCompat.getColor(ctx, R.color.counter_badge_text)
+        val bgPrimary = if (isGold) Color.parseColor("#0A0803") else ContextCompat.getColor(ctx, R.color.bg_primary)
+        val textPrimary = if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(ctx, R.color.text_primary)
+        val textSecondary = if (isGold) Color.parseColor("#E5C76B") else ContextCompat.getColor(ctx, R.color.text_secondary)
+        val shieldActive = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
+        val badgeText = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else ContextCompat.getColor(ctx, R.color.counter_badge_text)
 
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
@@ -1249,7 +1264,8 @@ class MainActivity :
             liquidGlass = currentSettings.liquidGlassEnabled,
             isDark = isDark,
             masterEnabled = currentSettings.masterEnabled,
-            inFullscreen = customView != null
+            inFullscreen = customView != null,
+            goldTheme = isGold
         )
         binding.progressBar.progressTintList = ColorStateList.valueOf(shieldActive)
         binding.tvShieldTitle.setTextColor(textPrimary)
@@ -1438,33 +1454,46 @@ class MainActivity :
                 val sheet = supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
                 sheet?.refreshContent()
             }
-        }, 180L)
+        }, 450L)
     }
 
     private fun updateShieldBadgeUi() {
         val ctx = themedContext()
         val enabled = currentSettings.masterEnabled
+        val isGold = currentSettings.goldenThemeEnabled
         val session = prefsManager.getSessionStats()
         val totalBlocked = session.totalAdsBlocked + session.sponsorsSkipped
 
-        if (currentSettings.liquidGlassEnabled) {
-            binding.btnShieldDashboard.setBackgroundResource(
-                if (currentSettings.darkModeEnabled) R.drawable.bg_glass_pill_dark else R.drawable.bg_glass_pill_light
-            )
-        } else {
-            val pillDrawable = ContextCompat.getDrawable(
-                ctx,
-                if (enabled) R.drawable.bg_shield_pill_active else R.drawable.bg_shield_pill_paused
-            )
-            binding.btnShieldDashboard.background = pillDrawable
+        when {
+            isGold -> {
+                binding.btnShieldDashboard.setBackgroundResource(R.drawable.bg_gold_pill)
+            }
+            currentSettings.liquidGlassEnabled -> {
+                binding.btnShieldDashboard.setBackgroundResource(
+                    if (currentSettings.darkModeEnabled) R.drawable.bg_glass_pill_dark else R.drawable.bg_glass_pill_light
+                )
+            }
+            else -> {
+                val pillDrawable = ContextCompat.getDrawable(
+                    ctx,
+                    if (enabled) R.drawable.bg_shield_pill_active else R.drawable.bg_shield_pill_paused
+                )
+                binding.btnShieldDashboard.background = pillDrawable
+            }
         }
-        val tintColor = ContextCompat.getColor(
-            ctx,
-            if (enabled) R.color.shield_active else R.color.shield_paused
-        )
+        val tintColor = when {
+            isGold && enabled -> LiquidGlassHelper.GOLD_ACCENT
+            enabled -> ContextCompat.getColor(ctx, R.color.shield_active)
+            else -> ContextCompat.getColor(ctx, R.color.shield_paused)
+        }
+        val badgeTextColor = if (isGold && enabled) {
+            LiquidGlassHelper.GOLD_DARK_TEXT
+        } else {
+            ContextCompat.getColor(ctx, R.color.counter_badge_text)
+        }
         binding.ivShieldIcon.imageTintList = ColorStateList.valueOf(tintColor)
         binding.tvBlockedBadge.backgroundTintList = ColorStateList.valueOf(tintColor)
-        binding.tvBlockedBadge.setTextColor(ContextCompat.getColor(ctx, R.color.counter_badge_text))
+        binding.tvBlockedBadge.setTextColor(badgeTextColor)
         binding.tvBlockedBadge.text = if (enabled) {
             Formatters.formatCount(totalBlocked)
         } else {
@@ -1686,6 +1715,7 @@ class MainActivity :
         val prevSponsorKey = "${prevSettings.sponsorBlockEnabled}|${prevSettings.sponsorCategories}"
         val turnedOnBgAudio = !prevSettings.backgroundAudioEnabled && settings.backgroundAudioEnabled
         val themeChanged = prevSettings.darkModeEnabled != settings.darkModeEnabled
+        val goldChanged = prevSettings.goldenThemeEnabled != settings.goldenThemeEnabled
         val glassChanged = prevSettings.liquidGlassEnabled != settings.liquidGlassEnabled
         val audioOnlyChanged = prevSettings.audioOnlyMode != settings.audioOnlyMode
         val bitrateChanged = prevSettings.dataSaverBitrate != settings.dataSaverBitrate
@@ -1738,10 +1768,18 @@ class MainActivity :
             }
         }
 
-        if (themeChanged) {
+        if (themeChanged || goldChanged) {
             applyAppTheme(settings.darkModeEnabled)
-            // Reload YouTube so the server sends the matching native Light/Dark stylesheet immediately.
-            binding.webView.reload()
+            if (themeChanged) {
+                // Reload YouTube so the server sends the matching native Light/Dark stylesheet immediately.
+                binding.webView.reload()
+            } else {
+                // Dark <-> Gold share the dark SSR stylesheet, so toggle gold CSS instantly without reloading.
+                binding.webView.evaluateJavascript(
+                    "if (window.__tubeShieldSetGoldTheme) { window.__tubeShieldSetGoldTheme(${settings.goldenThemeEnabled}); }",
+                    null
+                )
+            }
             // Re-inflate the open bottom sheet so every Material 3 control picks up the new theme immediately.
             val sheet = supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
             if (sheet != null) {
@@ -1757,7 +1795,8 @@ class MainActivity :
                 liquidGlass = settings.liquidGlassEnabled,
                 isDark = settings.darkModeEnabled,
                 masterEnabled = settings.masterEnabled,
-                inFullscreen = customView != null
+                inFullscreen = customView != null,
+                goldTheme = settings.goldenThemeEnabled
             )
             updateShieldBadgeUi()
         } else {

@@ -12,6 +12,7 @@
         backgroundAudio: true,
         hideShorts: false,
         darkMode: false,
+        goldTheme: false,
         liquidGlass: false,
         preferredVideoQuality: 'auto',
         preferredShortsQuality: 'auto',
@@ -26,6 +27,7 @@
         shortsCssText: '',
         liquidGlassLightCss: '',
         liquidGlassDarkCss: '',
+        goldenPremiumCss: '',
         motionCssText: ''
     };
 
@@ -93,6 +95,7 @@
         window.__tubeShieldBgEnabled = !!state.config.backgroundAudio;
         syncYouTubeTheme(!!state.config.darkMode);
         syncLiquidGlassCss();
+        syncGoldenThemeCss();
         syncMotionCss();
         syncCosmeticCss();
         syncShortsVisibility();
@@ -925,6 +928,41 @@
             }
         }
     }
+
+    function syncGoldenThemeCss() {
+        var styleId = 'tubeshield-gold-css';
+        var existing = document.getElementById(styleId);
+        var enabled = !!state.config.goldTheme;
+        var cssText = state.config.goldenPremiumCss || '';
+
+        if (enabled && cssText) {
+            if (!existing) {
+                existing = document.createElement('style');
+                existing.id = styleId;
+                existing.type = 'text/css';
+                var parent = document.head || document.documentElement;
+                if (parent) parent.appendChild(existing);
+            }
+            if (existing.textContent !== cssText) {
+                existing.textContent = cssText;
+            }
+            if (document.documentElement) {
+                document.documentElement.setAttribute('data-ts-gold', 'true');
+            }
+        } else {
+            if (existing && existing.parentNode) {
+                existing.parentNode.removeChild(existing);
+            }
+            if (document.documentElement) {
+                document.documentElement.removeAttribute('data-ts-gold');
+            }
+        }
+    }
+
+    window.__tubeShieldSetGoldTheme = function (enabled) {
+        state.config.goldTheme = !!enabled;
+        syncGoldenThemeCss();
+    };
 
     window.__tubeShieldSetSegments = function (videoId, segmentsJson) {
         safeCall(function () {
@@ -2076,14 +2114,19 @@
 
         if (!state.timerId) {
             state.timerId = setInterval(function () {
-                if (!isScrollingRecently() || state.adActive) {
+                var scrolling = isScrollingRecently();
+                if (!scrolling || state.adActive) {
                     handleVideoAds();
                 }
-                handleSponsorSegments();
-                runIdleDomScan();
-                checkVideoId(false);
-                checkPlaybackState();
-            }, 450);
+                if (state.segments && state.segments.length > 0) {
+                    handleSponsorSegments();
+                }
+                if (!scrolling) {
+                    runIdleDomScan();
+                    checkVideoId(false);
+                    checkPlaybackState();
+                }
+            }, 850);
         }
     }
 

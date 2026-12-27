@@ -48,6 +48,7 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
     private var currentQuery: String = ""
     private var liquidGlassEnabled: Boolean = false
     private var darkModeEnabled: Boolean = false
+    private var goldenThemeEnabled: Boolean = false
 
     private val adapter = HistoryAdapter(
         onItemClick = { item ->
@@ -97,9 +98,14 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         val settings = prefsManager.getSettings()
         liquidGlassEnabled = settings.liquidGlassEnabled
         darkModeEnabled = settings.darkModeEnabled
+        goldenThemeEnabled = settings.goldenThemeEnabled
 
-        binding.rvWatchHistory.layoutManager = LinearLayoutManager(requireContext())
-        binding.rvWatchHistory.adapter = adapter
+        binding.rvWatchHistory.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            setHasFixedSize(true)
+            setItemViewCacheSize(16)
+            adapter = this@WatchHistoryBottomSheet.adapter
+        }
 
         binding.etHistorySearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -161,7 +167,7 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         b.btnClearHistory.isEnabled = all.isNotEmpty()
         b.btnClearHistory.alpha = if (all.isNotEmpty()) 1f else 0.45f
 
-        adapter.setStyle(liquidGlassEnabled, darkModeEnabled)
+        adapter.setStyle(liquidGlassEnabled, darkModeEnabled, goldenThemeEnabled)
         adapter.submit(filtered)
 
         if (filtered.isEmpty()) {
@@ -186,29 +192,42 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         val sheetContainer = (dialog as? BottomSheetDialog)
             ?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
 
-        if (liquidGlassEnabled) {
-            val sheetBg = if (darkModeEnabled) R.drawable.bg_glass_sheet_dark else R.drawable.bg_glass_sheet_light
-            val handleBg = if (darkModeEnabled) R.drawable.bg_glass_handle_dark else R.drawable.bg_glass_handle_light
-            b.historySheetRoot.setBackgroundResource(sheetBg)
-            b.historySheetHandle.setBackgroundResource(handleBg)
-            sheetContainer?.setBackgroundColor(Color.TRANSPARENT)
-            dialog?.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    attributes = attributes.apply { blurBehindRadius = 42 }
-                    setDimAmount(if (darkModeEnabled) 0.32f else 0.18f)
-                } else {
-                    setDimAmount(if (darkModeEnabled) 0.45f else 0.28f)
+        when {
+            goldenThemeEnabled -> {
+                b.historySheetRoot.setBackgroundResource(R.drawable.bg_gold_sheet)
+                b.historySheetHandle.setBackgroundResource(R.drawable.bg_gold_handle)
+                sheetContainer?.setBackgroundColor(Color.TRANSPARENT)
+                dialog?.window?.apply {
+                    setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                    setDimAmount(0.55f)
                 }
+                b.btnClearHistory.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#18F5C542"))
             }
-            val glassBtnBg = if (darkModeEnabled) Color.parseColor("#24FFFFFF") else Color.parseColor("#88FFFFFF")
-            b.btnClearHistory.backgroundTintList = ColorStateList.valueOf(glassBtnBg)
-        } else {
-            b.historySheetRoot.setBackgroundColor(ContextCompat.getColor(ctx, R.color.bg_sheet))
-            b.historySheetHandle.setBackgroundResource(R.drawable.bg_sheet_handle)
-            if (originalSheetBg != null) {
-                sheetContainer?.background = originalSheetBg
+            liquidGlassEnabled -> {
+                val sheetBg = if (darkModeEnabled) R.drawable.bg_glass_sheet_dark else R.drawable.bg_glass_sheet_light
+                val handleBg = if (darkModeEnabled) R.drawable.bg_glass_handle_dark else R.drawable.bg_glass_handle_light
+                b.historySheetRoot.setBackgroundResource(sheetBg)
+                b.historySheetHandle.setBackgroundResource(handleBg)
+                sheetContainer?.setBackgroundColor(Color.TRANSPARENT)
+                dialog?.window?.apply {
+                    setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                        attributes = attributes.apply { blurBehindRadius = 32 }
+                        setDimAmount(if (darkModeEnabled) 0.32f else 0.18f)
+                    } else {
+                        setDimAmount(if (darkModeEnabled) 0.45f else 0.28f)
+                    }
+                }
+                val glassBtnBg = if (darkModeEnabled) Color.parseColor("#24FFFFFF") else Color.parseColor("#88FFFFFF")
+                b.btnClearHistory.backgroundTintList = ColorStateList.valueOf(glassBtnBg)
+            }
+            else -> {
+                b.historySheetRoot.setBackgroundColor(ContextCompat.getColor(ctx, R.color.bg_sheet))
+                b.historySheetHandle.setBackgroundResource(R.drawable.bg_sheet_handle)
+                if (originalSheetBg != null) {
+                    sheetContainer?.background = originalSheetBg
+                }
             }
         }
     }
@@ -221,11 +240,13 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         private var data: List<WatchHistoryItem> = emptyList()
         private var liquidGlass = false
         private var isDark = false
+        private var goldTheme = false
 
-        fun setStyle(liquidGlass: Boolean, isDark: Boolean) {
-            if (this.liquidGlass != liquidGlass || this.isDark != isDark) {
+        fun setStyle(liquidGlass: Boolean, isDark: Boolean, goldTheme: Boolean) {
+            if (this.liquidGlass != liquidGlass || this.isDark != isDark || this.goldTheme != goldTheme) {
                 this.liquidGlass = liquidGlass
                 this.isDark = isDark
+                this.goldTheme = goldTheme
                 notifyDataSetChanged()
             }
         }
@@ -247,7 +268,7 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         override fun getItemCount(): Int = data.size
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(data[position], liquidGlass, isDark, onItemClick, onRemoveClick)
+            holder.bind(data[position], liquidGlass, isDark, goldTheme, onItemClick, onRemoveClick)
         }
 
         class ViewHolder(
@@ -258,10 +279,12 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
                 item: WatchHistoryItem,
                 liquidGlass: Boolean,
                 isDark: Boolean,
+                goldTheme: Boolean,
                 onItemClick: (WatchHistoryItem) -> Unit,
                 onRemoveClick: (WatchHistoryItem) -> Unit
             ) {
                 val cardBg = when {
+                    goldTheme -> R.drawable.bg_gold_card
                     liquidGlass && isDark -> R.drawable.bg_glass_card_dark
                     liquidGlass && !isDark -> R.drawable.bg_glass_card_light
                     else -> R.drawable.bg_card_rounded
@@ -269,6 +292,9 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
                 b.historyItemRoot.setBackgroundResource(cardBg)
                 b.thumbContainer.clipToOutline = true
                 b.tvHistoryTitle.text = item.title
+                if (goldTheme) {
+                    b.tvResumeHint.setTextColor(LiquidGlassHelper.GOLD_ACCENT)
+                }
 
                 val relTime = WatchHistoryHelper.formatRelativeTime(item.watchedAtMs)
                 val metaParts = ArrayList<String>(2)
