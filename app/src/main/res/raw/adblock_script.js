@@ -285,12 +285,15 @@
                 return;
             }
 
-            // Pick requested quality or closest available level on the active Short
+            // Pick requested quality or closest available level on the active Short/Video
             var levelsAvail = (typeof player.getAvailableQualityLevels === 'function')
                 ? player.getAvailableQualityLevels()
                 : [];
+            if (!Array.isArray(levelsAvail) || levelsAvail.length === 0) {
+                return;
+            }
             var chosen = target;
-            if (Array.isArray(levelsAvail) && levelsAvail.length > 0 && levelsAvail.indexOf(target) === -1) {
+            if (levelsAvail.indexOf(target) === -1) {
                 var rankOrder = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
                 var targetIdx = rankOrder.indexOf(target);
                 var fallback = '';
@@ -1072,6 +1075,11 @@
             return;
         }
 
+        var readyVid = getMainVideo();
+        if (state.adActive || !readyVid || (readyVid.readyState < 2 && readyVid.currentTime < 0.2)) {
+            return;
+        }
+
         if (isShorts) {
             var shortsPref = (state.config.preferredShortsQuality || 'auto').toLowerCase();
             if (shortsPref !== 'auto' &&
@@ -1631,12 +1639,19 @@
                     get: function () {
                         var raw = origResponseText.get.call(this);
                         if (shouldInspectPlayerUrl(this.__tsUrl) && typeof raw === 'string' && raw.length > 0) {
+                            if (this.__tsRawLen === raw.length && typeof this.__tsCachedText === 'string') {
+                                return this.__tsCachedText;
+                            }
                             try {
                                 var parsed = JSON.parse(raw);
                                 captureFormatsFromPlayerResponse(parsed);
+                                var outText = raw;
                                 if (state.config.masterEnabled && state.config.deepJsonStrip && stripAdFields(parsed)) {
-                                    return JSON.stringify(parsed);
+                                    outText = JSON.stringify(parsed);
                                 }
+                                this.__tsRawLen = raw.length;
+                                this.__tsCachedText = outText;
+                                return outText;
                             } catch (_e) {}
                         }
                         return raw;
@@ -1978,6 +1993,10 @@
                 state.skippedSegmentCooldown = {};
                 state.lastAppliedVideoId = '';
                 state.lastAppliedShortsVideoId = '';
+                state.cachedVideo = null;
+                state.cachedPlayer = null;
+                state.autoKickVideoId = '';
+                state.userPaused = false;
             }
             if (bridge && bridge.onVideoIdChanged && (changed || (forceNotify && vid))) {
                 bridge.onVideoIdChanged(vid);
@@ -2192,6 +2211,22 @@
         var video = getMainVideo();
         attachVideoListeners(video);
         applyPlaybackPrefsToVideo();
+        if (!isNativeAudioOnlyActive() &&
+            !state.appBackgrounded &&
+            !state.userPaused &&
+            state.currentVideoId &&
+            video &&
+            video.paused &&
+            !video.ended &&
+            video.readyState >= 2 &&
+            video.currentTime < 0.1 &&
+            state.autoKickVideoId !== state.currentVideoId) {
+            state.autoKickVideoId = state.currentVideoId;
+            safeCall(function () {
+                var kp = video.play();
+                if (kp && typeof kp.catch === 'function') kp.catch(function () {});
+            });
+        }
         var playing = !!(video && !video.paused && !video.ended && video.readyState >= 1);
         var title = getCleanVideoTitle();
         if (playing) {
