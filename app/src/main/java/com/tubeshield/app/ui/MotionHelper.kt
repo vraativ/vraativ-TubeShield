@@ -177,35 +177,89 @@ object MotionHelper {
     }
 
     fun animateSheetEntrance(views: List<View>, enabled: Boolean) {
-        if (!enabled) return
+        if (!enabled) {
+            views.forEach { v ->
+                v.animate().cancel()
+                v.alpha = 1f
+                v.translationY = 0f
+                v.scaleX = 1f
+                v.scaleY = 1f
+            }
+            return
+        }
         val density = views.firstOrNull()?.resources?.displayMetrics?.density ?: 2f
         views.forEachIndexed { idx, v ->
             v.animate().cancel()
             v.alpha = 0f
-            v.translationY = 10f * density
+            v.translationY = 12f * density
+            v.scaleX = 0.965f
+            v.scaleY = 0.965f
             v.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay((idx * 16L).coerceAtMost(96L))
-                .setDuration(165L)
-                .setInterpolator(smoothOut)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay((idx * 18L).coerceAtMost(144L))
+                .setDuration(210L)
+                .setInterpolator(crispSpring)
                 .withLayer()
                 .start()
         }
+    }
+
+    fun startGlowPulse(view: View, enabled: Boolean) {
+        stopGlowPulse(view)
+        if (!enabled) return
+        val scaleX = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.96f, 1.07f)
+        val scaleY = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.96f, 1.07f)
+        val alpha = android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.80f, 1.0f)
+        val animator = ObjectAnimator.ofPropertyValuesHolder(view, scaleX, scaleY, alpha).apply {
+            duration = 1900L
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.REVERSE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.tag = animator
+        animator.start()
+    }
+
+    fun stopGlowPulse(view: View) {
+        val existing = view.tag as? ObjectAnimator
+        existing?.cancel()
+        view.tag = null
+        view.scaleX = 1f
+        view.scaleY = 1f
+        view.alpha = 1f
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+    }
+
+    fun animateChipPop(view: View, enabled: Boolean) {
+        if (!enabled) return
+        view.animate().cancel()
+        view.scaleX = 0.91f
+        view.scaleY = 0.91f
+        view.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(190L)
+            .setInterpolator(crispSpring)
+            .withLayer()
+            .start()
     }
 
     fun pulseStatViews(views: List<View>, enabled: Boolean) {
         if (!enabled) return
         views.forEach { v ->
             v.animate().cancel()
-            v.scaleX = 0.95f
-            v.scaleY = 0.95f
-            v.alpha = 0.78f
+            v.scaleX = 0.94f
+            v.scaleY = 0.94f
+            v.alpha = 0.72f
             v.animate()
                 .scaleX(1f)
                 .scaleY(1f)
                 .alpha(1f)
-                .setDuration(155L)
+                .setDuration(180L)
                 .setInterpolator(crispSpring)
                 .withLayer()
                 .start()

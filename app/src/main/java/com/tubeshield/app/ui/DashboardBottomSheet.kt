@@ -103,10 +103,20 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 binding.cardStatVideoAds,
                 binding.cardStatSponsors,
                 binding.cardStatTime,
-                binding.cardToggles
+                binding.cardToggles,
+                binding.chipGroupCategories,
+                binding.containerRecentEvents,
+                binding.btnActionReload,
+                binding.btnActionClearCache,
+                binding.btnActionResetStats,
+                binding.btnCheckUpdates,
+                binding.tvWatermark
             ),
             settings.animationsEnabled
         )
+        if (settings.masterEnabled && settings.animationsEnabled) {
+            MotionHelper.startGlowPulse(binding.shieldCircle, true)
+        }
     }
 
     override fun onStart() {
@@ -130,6 +140,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
+        _binding?.let { MotionHelper.stopGlowPulse(it.shieldCircle) }
         super.onDestroyView()
         _binding = null
     }
@@ -276,6 +287,14 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         // Recent activity (latest 8 entries)
         renderRecentEvents(prefsManager.getRecentEvents().take(8))
 
+        val shouldGlow = settings.masterEnabled && settings.animationsEnabled
+        val isGlowing = b.shieldCircle.tag != null
+        if (shouldGlow && !isGlowing) {
+            MotionHelper.startGlowPulse(b.shieldCircle, true)
+        } else if (!shouldGlow && isGlowing) {
+            MotionHelper.stopGlowPulse(b.shieldCircle)
+        }
+
         updatingUi = false
     }
 
@@ -292,8 +311,10 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 isCheckedIconVisible = false
                 chipStrokeWidth = resources.displayMetrics.density * 1f
                 textSize = 12f
-                setOnCheckedChangeListener { _, _ ->
+                setOnCheckedChangeListener { v, _ ->
                     if (!updatingUi) {
+                        hapticTick(v)
+                        MotionHelper.animateChipPop(v, prefsManager.getSettings().animationsEnabled)
                         persistCurrentSettings()
                     }
                 }
@@ -347,6 +368,22 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         val hapticTick = { v: View ->
             MotionHelper.tickHaptic(v, prefsManager.getSettings().hapticsEnabled)
         }
+
+        val animEnabled = { prefsManager.getSettings().animationsEnabled }
+        val hapticsEnabled = { prefsManager.getSettings().hapticsEnabled }
+        listOf(
+            b.btnOpenWatchHistory,
+            b.btnActionReload,
+            b.btnActionClearCache,
+            b.btnActionResetStats,
+            b.btnCheckUpdates,
+            b.btnSelectVideoQuality,
+            b.btnSelectShortsQuality,
+            b.btnSelectPlaybackSpeed
+        ).forEach { v ->
+            MotionHelper.attachPressSpring(v, animEnabled, hapticsEnabled, pressedScale = 0.94f)
+        }
+        MotionHelper.attachPressSpring(b.cardWatchHistory, animEnabled, hapticsEnabled, pressedScale = 0.985f)
 
         val openHistory = { v: View ->
             hapticTick(v)
@@ -593,22 +630,32 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         }
 
         val density = resources.displayMetrics.density
+        val goldTheme = prefsManager.getSettings().goldenThemeEnabled
         events.forEachIndexed { index, event ->
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    if (index > 0) topMargin = (6 * density).toInt()
+                    if (index > 0) topMargin = (8 * density).toInt()
                 }
             }
 
-            val badgeColor = when (event.type) {
-                "video_ad" -> R.color.accent_red
-                "sponsor" -> R.color.accent_blue
-                "banner" -> R.color.accent_amber
-                else -> R.color.shield_active
+            val badgeColor = when {
+                goldTheme && event.type != "video_ad" -> LiquidGlassHelper.GOLD_HIGHLIGHT
+                event.type == "video_ad" -> ContextCompat.getColor(requireContext(), R.color.accent_red)
+                event.type == "sponsor" -> ContextCompat.getColor(requireContext(), R.color.accent_blue)
+                event.type == "banner" -> ContextCompat.getColor(requireContext(), R.color.accent_amber)
+                else -> ContextCompat.getColor(requireContext(), R.color.shield_active)
+            }
+            val badgeBg = when {
+                goldTheme && event.type != "video_ad" -> R.drawable.bg_event_tag_gold
+                event.type == "video_ad" -> R.drawable.bg_event_tag_red
+                event.type == "sponsor" -> R.drawable.bg_event_tag_blue
+                event.type == "banner" -> R.drawable.bg_event_tag_amber
+                else -> R.drawable.bg_event_tag_emerald
             }
             val badgeText = when (event.type) {
                 "video_ad" -> "VIDEO AD"
@@ -619,10 +666,14 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
 
             val tagView = TextView(requireContext()).apply {
                 text = badgeText
-                textSize = 9.5f
-                setTextColor(ContextCompat.getColor(context, badgeColor))
+                textSize = 9f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(badgeColor)
+                setBackgroundResource(badgeBg)
+                setPadding((7 * density).toInt(), (3 * density).toInt(), (7 * density).toInt(), (3 * density).toInt())
                 paint.isFakeBoldText = true
-                minWidth = (58 * density).toInt()
+                minWidth = (64 * density).toInt()
+                letterSpacing = 0.04f
             }
 
             val labelView = TextView(requireContext()).apply {
@@ -636,7 +687,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     1f
                 ).apply {
-                    marginStart = (6 * density).toInt()
+                    marginStart = (10 * density).toInt()
                 }
             }
 

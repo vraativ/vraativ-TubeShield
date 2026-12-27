@@ -205,16 +205,21 @@ object LiquidGlassHelper {
             }
         }
 
+        val glowHeroCardBg = when {
+            goldTheme -> R.drawable.bg_gold_card
+            isDark -> R.drawable.bg_modern_card_glow_dark
+            else -> R.drawable.bg_modern_card_glow_light
+        }
         b.sheetHandle.setBackgroundResource(handleBg)
-        b.cardMasterStatus.setBackgroundResource(cardBg)
+        b.cardMasterStatus.setBackgroundResource(glowHeroCardBg)
         b.cardWatchHistory.setBackgroundResource(cardBg)
         b.cardDataSaver.setBackgroundResource(cardBg)
         b.cardStatAds.setBackgroundResource(cardBg)
         b.cardStatVideoAds.setBackgroundResource(cardBg)
         b.cardStatSponsors.setBackgroundResource(cardBg)
         b.cardStatTime.setBackgroundResource(cardBg)
-        b.cardToggles.setBackgroundResource(cardBg)
-        b.containerRecentEvents.setBackgroundResource(cardBg)
+        b.cardToggles.setBackgroundResource(glowHeroCardBg)
+        b.containerRecentEvents.setBackgroundResource(glowHeroCardBg)
 
         val subtleStroke = when {
             goldTheme -> Color.parseColor("#4DF5C542")
