@@ -60,20 +60,37 @@ html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo {
     width: auto !important;
 }
 
+@keyframes tsGoldShimmer {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+
+@keyframes tsGoldLogoFloat {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(0, -1px, 0) scale(1.035); }
+}
+
+html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo svg {
+    animation: tsGoldLogoFloat 3.4s ease-in-out infinite;
+    transform-origin: center center;
+}
+
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo::after {
     content: "Gold";
     display: inline-block;
     margin-left: 5px;
-    padding: 1.5px 6px;
+    padding: 1.5px 6.5px;
     border-radius: 5px;
-    background: linear-gradient(135deg, #fff3c4 0%, #f5c542 52%, #c98a12 100%);
+    background: linear-gradient(110deg, #d49415 0%, #ffe999 30%, #fff8d6 45%, #f5c542 62%, #c98a12 100%);
+    background-size: 220% 100%;
+    animation: tsGoldShimmer 2.8s linear infinite;
     color: #161005;
     font-family: "Roboto Condensed", "Roboto", -apple-system, sans-serif;
     font-size: 12px;
     font-weight: 800;
     line-height: 1.15;
-    letter-spacing: 0.02em;
-    box-shadow: 0 1px 6px rgba(245, 197, 66, 0.35);
+    letter-spacing: 0.03em;
+    box-shadow: 0 1px 8px rgba(245, 197, 66, 0.45);
     vertical-align: middle;
     pointer-events: none;
 }

@@ -140,6 +140,16 @@ ytm-pivot-bar-item-renderer .pivot-bar-item-tab.pivot-selected::after {
     opacity: 0.9;
 }
 
+@keyframes tsHeaderLogoPulse {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(0, -1px, 0) scale(1.03); }
+}
+
+ytm-mobile-topbar-renderer ytm-home-logo svg {
+    animation: tsHeaderLogoPulse 3.6s ease-in-out infinite;
+    transform-origin: center center;
+}
+
 /* Crisp emerald-cyan specular accent line below Liquid Glass top bar */
 html[data-ts-liquid-glass] ytm-mobile-topbar-renderer::after {
     content: "";

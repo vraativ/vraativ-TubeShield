@@ -394,10 +394,17 @@ class MainActivity :
             binding.btnAudioPlayPause.setImageResource(
                 if (audioOnlyPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
             )
+            updateAudioEqualizerUi(audioOnlyPlayer.isPlaying)
         }
+        MotionHelper.startLogoFloatMotion(
+            binding.ivShieldIcon,
+            currentSettings.masterEnabled && currentSettings.animationsEnabled
+        )
     }
 
     override fun onPause() {
+        MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
+        MotionHelper.stopEqualizerMotion(listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3))
         isInBackground = true
         prefsManager.flushPendingStats()
         flushDataSavedBuffer()
@@ -428,6 +435,8 @@ class MainActivity :
     }
 
     override fun onDestroy() {
+        MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
+        MotionHelper.stopEqualizerMotion(listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3))
         pendingAudioPermissionRequest?.deny()
         pendingAudioPermissionRequest = null
         sponsorFetchJob?.cancel()
@@ -1223,11 +1232,10 @@ class MainActivity :
                 binding.shortsControlsRow.layoutParams = shortsLp
             }
 
-            val dsStart = bars.left + dpToPx(12)
+            val dsBottom = maxOf(bars.bottom, ime.bottom) + dpToPx(64)
             val dsLp = binding.btnDataSaverPill.layoutParams as? ViewGroup.MarginLayoutParams
-            if (dsLp != null && (dsLp.topMargin != shortsTop || dsLp.marginStart != dsStart)) {
-                dsLp.topMargin = shortsTop
-                dsLp.marginStart = dsStart
+            if (dsLp != null && dsLp.bottomMargin != dsBottom) {
+                dsLp.bottomMargin = dsBottom
                 binding.btnDataSaverPill.layoutParams = dsLp
             }
 
@@ -1716,6 +1724,7 @@ class MainActivity :
                     startAudioOnlyForVideo(videoId, startHint)
                 }
                 updateDownloadButtonTint()
+                updateDataSaverPillUi()
                 fetchAndPushSponsorSegments(videoId)
             }
         }
@@ -1981,6 +1990,10 @@ class MainActivity :
         }
 
         updateShortsQualityPill(isShortsPage)
+        MotionHelper.startLogoFloatMotion(
+            binding.ivShieldIcon,
+            settings.masterEnabled && settings.animationsEnabled
+        )
         updateWebViewKeepAlive()
         pushConfigToWebView()
 
@@ -2085,17 +2098,30 @@ class MainActivity :
         binding.ivAudioThumb.visibility = if (blockImages) View.GONE else View.VISIBLE
     }
 
+    private fun updateAudioEqualizerUi(playing: Boolean) {
+        val bars = listOf(binding.eqBar1, binding.eqBar2, binding.eqBar3)
+        if (playing && binding.audioOnlyBar.visibility == View.VISIBLE) {
+            binding.audioEqBars.visibility = View.VISIBLE
+            MotionHelper.startEqualizerMotion(bars, currentSettings.animationsEnabled)
+        } else {
+            MotionHelper.stopEqualizerMotion(bars)
+            binding.audioEqBars.visibility = View.GONE
+        }
+    }
+
     private fun updateDataSaverPillUi() {
         val enabled = currentSettings.audioOnlyMode
         val kbpsShort = if (currentSettings.dataSaverBitrate == DataSaverHelper.BITRATE_STANDARD) "128k" else "48k"
         binding.btnDataSaverPill.text = getString(R.string.data_saver_pill_on, kbpsShort)
         binding.btnAudioBitrate.text = kbpsShort
+        // Only show floating pill on feed/search pages; on watch pages audioOnlyBar already shows status.
         MotionHelper.animatePillVisibility(
             binding.btnDataSaverPill,
-            show = enabled && customView == null,
+            show = enabled && currentVideoId.isBlank() && customView == null,
             enabled = currentSettings.animationsEnabled
         )
         if (!enabled) {
+            updateAudioEqualizerUi(false)
             binding.audioOnlyBar.visibility = View.GONE
         }
     }
@@ -2109,9 +2135,11 @@ class MainActivity :
         audioChannelHint = ""
         audioOnlyWebFallbackVideoId = ""
         binding.audioOnlyBar.visibility = View.VISIBLE
+        updateDataSaverPillUi()
+        updateAudioEqualizerUi(false)
         binding.tvAudioTitle.text = currentVideoTitle.ifBlank { getString(R.string.data_saver_loading) }
         binding.tvAudioSubtitle.text = getString(R.string.data_saver_loading)
-        binding.btnAudioPlayPause.setImageResource(R.drawable.ic_pause)
+        binding.btnAudioPlayPause.setImageResource(R.drawable.ic_play)
         binding.seekAudioProgress.progress = 0
         binding.tvAudioElapsed.text = com.tubeshield.app.data.WatchHistoryHelper.formatVideoDuration(startSeconds)
         binding.tvAudioDuration.text = "0:00"
@@ -2189,9 +2217,7 @@ class MainActivity :
                 speed = currentSettings.defaultPlaybackSpeed
             )
             val kbps = if (next.audioKbps > 0) next.audioKbps else 48
-            val savePct = DataSaverHelper.estimateSavingsPercent(kbps)
-            val totalSaved = DataSaverHelper.formatDataSaved(prefsManager.getDataBytesSaved() + unsavedDataBytesBuffer)
-            binding.tvAudioSubtitle.text = "${kbps} kbps · ~${savePct}% saved · Total $totalSaved"
+            binding.tvAudioSubtitle.text = "Connecting ${kbps} kbps stream…"
             return
         }
 
@@ -2249,6 +2275,7 @@ class MainActivity :
         flushDataSavedBuffer()
         audioOnlyPlayer.stop()
         audioOnlyWebFallbackVideoId = ""
+        updateAudioEqualizerUi(false)
         binding.audioOnlyBar.visibility = View.GONE
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(false, false); }",
@@ -2298,6 +2325,7 @@ class MainActivity :
             binding.btnAudioPlayPause.setImageResource(
                 if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
             )
+            updateAudioEqualizerUi(isPlaying)
             if (title.isNotBlank()) {
                 currentVideoTitle = title
                 binding.tvAudioTitle.text = title
@@ -2355,6 +2383,7 @@ class MainActivity :
         runOnUiThread {
             flushDataSavedBuffer()
             saveAudioOnlyWatchHistory(force = true)
+            updateAudioEqualizerUi(false)
             binding.btnAudioPlayPause.setImageResource(R.drawable.ic_play)
         }
     }

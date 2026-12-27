@@ -181,6 +181,7 @@ object MotionHelper {
             views.forEach { v ->
                 v.animate().cancel()
                 v.alpha = 1f
+                v.translationX = 0f
                 v.translationY = 0f
                 v.scaleX = 1f
                 v.scaleY = 1f
@@ -190,17 +191,20 @@ object MotionHelper {
         val density = views.firstOrNull()?.resources?.displayMetrics?.density ?: 2f
         views.forEachIndexed { idx, v ->
             v.animate().cancel()
+            val xOffset = if (idx % 2 == 0) -7f * density else 7f * density
             v.alpha = 0f
-            v.translationY = 12f * density
-            v.scaleX = 0.965f
-            v.scaleY = 0.965f
+            v.translationX = xOffset
+            v.translationY = 16f * density
+            v.scaleX = 0.94f
+            v.scaleY = 0.94f
             v.animate()
                 .alpha(1f)
+                .translationX(0f)
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setStartDelay((idx * 18L).coerceAtMost(144L))
-                .setDuration(210L)
+                .setStartDelay((idx * 22L).coerceAtMost(198L))
+                .setDuration(255L)
                 .setInterpolator(crispSpring)
                 .withLayer()
                 .start()
@@ -210,11 +214,11 @@ object MotionHelper {
     fun startGlowPulse(view: View, enabled: Boolean) {
         stopGlowPulse(view)
         if (!enabled) return
-        val scaleX = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.96f, 1.07f)
-        val scaleY = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.96f, 1.07f)
-        val alpha = android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.80f, 1.0f)
+        val scaleX = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.09f)
+        val scaleY = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.09f)
+        val alpha = android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.72f, 1.0f)
         val animator = ObjectAnimator.ofPropertyValuesHolder(view, scaleX, scaleY, alpha).apply {
-            duration = 1900L
+            duration = 1750L
             repeatCount = ObjectAnimator.INFINITE
             repeatMode = ObjectAnimator.REVERSE
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
@@ -234,15 +238,93 @@ object MotionHelper {
         view.setLayerType(View.LAYER_TYPE_NONE, null)
     }
 
+    fun startLogoFloatMotion(view: View, enabled: Boolean) {
+        stopLogoFloatMotion(view)
+        if (!enabled) return
+        val density = view.resources.displayMetrics.density
+        val ty = android.animation.PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, -1.8f * density, 1.8f * density)
+        val rot = android.animation.PropertyValuesHolder.ofFloat(View.ROTATION, -6f, 6f)
+        val sx = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.95f, 1.08f)
+        val sy = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.95f, 1.08f)
+        val animator = ObjectAnimator.ofPropertyValuesHolder(view, ty, rot, sx, sy).apply {
+            duration = 2100L
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.REVERSE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        view.tag = animator
+        animator.start()
+    }
+
+    fun stopLogoFloatMotion(view: View) {
+        val existing = view.tag as? ObjectAnimator
+        existing?.cancel()
+        view.tag = null
+        view.translationY = 0f
+        view.rotation = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+    }
+
+    fun startEqualizerMotion(bars: List<View>, enabled: Boolean) {
+        stopEqualizerMotion(bars)
+        if (!enabled) return
+        val durations = longArrayOf(420L, 340L, 480L)
+        val delays = longArrayOf(0L, 120L, 210L)
+        bars.forEachIndexed { idx, bar ->
+            bar.pivotY = bar.height.takeIf { it > 0 }?.toFloat() ?: (18f * bar.resources.displayMetrics.density)
+            val anim = ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.25f, 1.0f).apply {
+                duration = durations[idx % durations.size]
+                startDelay = delays[idx % delays.size]
+                repeatCount = ObjectAnimator.INFINITE
+                repeatMode = ObjectAnimator.REVERSE
+                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            }
+            bar.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            bar.tag = anim
+            anim.start()
+        }
+    }
+
+    fun stopEqualizerMotion(bars: List<View>) {
+        bars.forEach { bar ->
+            (bar.tag as? ObjectAnimator)?.cancel()
+            bar.tag = null
+            bar.scaleY = 0.4f
+            bar.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+    }
+
+    fun animateCounterRoll(tv: android.widget.TextView, targetValue: Long, formatter: (Long) -> String, enabled: Boolean) {
+        (tv.tag as? android.animation.ValueAnimator)?.cancel()
+        if (!enabled || targetValue <= 0L) {
+            tv.text = formatter(targetValue)
+            return
+        }
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 460L
+            interpolator = smoothOut
+            addUpdateListener { a ->
+                val frac = a.animatedValue as Float
+                val current = (targetValue * frac).toLong()
+                tv.text = formatter(current)
+            }
+        }
+        tv.tag = anim
+        anim.start()
+    }
+
     fun animateChipPop(view: View, enabled: Boolean) {
         if (!enabled) return
         view.animate().cancel()
-        view.scaleX = 0.91f
-        view.scaleY = 0.91f
+        view.scaleX = 0.89f
+        view.scaleY = 0.89f
         view.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(190L)
+            .setDuration(210L)
             .setInterpolator(crispSpring)
             .withLayer()
             .start()
@@ -252,14 +334,14 @@ object MotionHelper {
         if (!enabled) return
         views.forEach { v ->
             v.animate().cancel()
-            v.scaleX = 0.94f
-            v.scaleY = 0.94f
-            v.alpha = 0.72f
+            v.scaleX = 0.92f
+            v.scaleY = 0.92f
+            v.alpha = 0.68f
             v.animate()
                 .scaleX(1f)
                 .scaleY(1f)
                 .alpha(1f)
-                .setDuration(180L)
+                .setDuration(210L)
                 .setInterpolator(crispSpring)
                 .withLayer()
                 .start()

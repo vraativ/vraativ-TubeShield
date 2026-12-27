@@ -307,7 +307,9 @@ object InnertubeClientResolver {
             val contentLength = f.optString("contentLength", "0").toLongOrNull()
                 ?: f.optLong("contentLength", 0L).coerceAtLeast(0L)
             val itag = f.optInt("itag", 0)
-            val bitrate = f.optInt("bitrate", 0).coerceAtLeast(0)
+            val peakBitrate = f.optInt("bitrate", 0).coerceAtLeast(0)
+            val avgBitrate = f.optInt("averageBitrate", 0).coerceAtLeast(0)
+            val bitrate = if (isAudio && avgBitrate > 0) avgBitrate else peakBitrate
             val fps = f.optInt("fps", 0).coerceAtLeast(0)
             val height = f.optInt("height", 0).coerceAtLeast(0)
             val codecs = VideoDownloadHelper.extractCodecs(mimeType)

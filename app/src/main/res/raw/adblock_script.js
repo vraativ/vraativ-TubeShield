@@ -578,6 +578,29 @@
         }
     }
 
+    function ensureAudioOnlyCover(show) {
+        var existingCover = document.getElementById('ts-audio-cover');
+        if (!show) {
+            if (existingCover && existingCover.parentNode) {
+                existingCover.parentNode.removeChild(existingCover);
+            }
+            return;
+        }
+        var container = document.getElementById('player-container-id');
+        if (!container) return;
+        if (!existingCover) {
+            existingCover = document.createElement('div');
+            existingCover.id = 'ts-audio-cover';
+            existingCover.innerHTML =
+                '<div class="ts-audio-eq"><span></span><span></span><span></span></div>' +
+                '<div class="ts-audio-copy">' +
+                '<div class="ts-audio-title">Audio-Only Mode</div>' +
+                '<div class="ts-audio-sub">Full Data Saver · Zero video downloaded</div>' +
+                '</div>';
+            container.appendChild(existingCover);
+        }
+    }
+
     function syncAudioOnlyState() {
         safeCall(function () {
             var styleId = 'tubeshield-data-saver-css';
@@ -589,10 +612,22 @@
                 var css = [
                     'ytm-video-preview-renderer, .ytp-storyboard-framepreview, .ytp-tooltip-bg { display: none !important; }',
                     'html[data-ts-audio-only="true"] .html5-video-player video, html[data-ts-audio-only="true"] #shorts-player video, html[data-ts-audio-only="true"] ytm-reel-video-renderer video { visibility: hidden !important; opacity: 0 !important; }',
-                    'html[data-ts-audio-only="true"] #player-container-id, html[data-ts-audio-only="true"] #movie_player { background: linear-gradient(155deg, #071712 0%, #050a08 55%, #0a1410 100%) !important; position: relative !important; }',
-                    'html[data-ts-gold="true"][data-ts-audio-only="true"] #player-container-id, html[data-ts-gold="true"][data-ts-audio-only="true"] #movie_player { background: linear-gradient(155deg, #1b1407 0%, #090704 55%, #161006 100%) !important; }',
-                    'html[data-ts-audio-only="true"] #movie_player::after { content: "Audio-Only · Full Data Saver"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 9px 16px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(52, 211, 153, 0.55); color: #d1fae5; font-family: -apple-system, BlinkMacSystemFont, Roboto, sans-serif; font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; z-index: 40; pointer-events: none; }',
-                    'html[data-ts-gold="true"][data-ts-audio-only="true"] #movie_player::after { background: rgba(245, 197, 66, 0.18); border-color: rgba(255, 229, 143, 0.65); color: #fff3c4; }'
+                    'html[data-ts-audio-only="true"] #player-container-id { position: relative !important; height: 112px !important; min-height: 112px !important; max-height: 112px !important; overflow: hidden !important; background: linear-gradient(135deg, #071b15 0%, #050c09 55%, #0c221b 100%) !important; }',
+                    'html[data-ts-gold="true"][data-ts-audio-only="true"] #player-container-id { background: linear-gradient(135deg, #1d1507 0%, #090704 55%, #241908 100%) !important; }',
+                    'html[data-ts-audio-only="true"] #player-container-id #movie_player { opacity: 0 !important; pointer-events: none !important; }',
+                    '@keyframes tsEqDance { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }',
+                    '#ts-audio-cover { position: absolute; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 16px; pointer-events: none; font-family: -apple-system, BlinkMacSystemFont, Roboto, sans-serif; }',
+                    '#ts-audio-cover .ts-audio-eq { display: flex; align-items: flex-end; gap: 3px; height: 22px; }',
+                    '#ts-audio-cover .ts-audio-eq span { width: 4px; height: 22px; border-radius: 99px; background: #10b981; transform-origin: bottom center; animation: tsEqDance 0.9s ease-in-out infinite; }',
+                    '#ts-audio-cover .ts-audio-eq span:nth-child(2) { animation-delay: 0.18s; }',
+                    '#ts-audio-cover .ts-audio-eq span:nth-child(3) { animation-delay: 0.36s; }',
+                    'html[data-ts-gold="true"] #ts-audio-cover .ts-audio-eq span { background: #f5c542; }',
+                    '#ts-audio-cover .ts-audio-title { color: #ecfdf5; font-size: 14px; font-weight: 700; letter-spacing: 0.01em; }',
+                    '#ts-audio-cover .ts-audio-sub { color: #6ee7b7; font-size: 11px; font-weight: 500; margin-top: 2px; }',
+                    'html[data-ts-gold="true"] #ts-audio-cover .ts-audio-title { color: #fff3c4; }',
+                    'html[data-ts-gold="true"] #ts-audio-cover .ts-audio-sub { color: #f5c542; }',
+                    /* Hide ghost Open App button on mobile web header when Data Saver is on */
+                    'html[data-ts-audio-only="true"] ytm-mobile-topbar-renderer .topbar-menu-button-open-app-button, html[data-ts-audio-only="true"] a.topbar-menu-button-open-app-button { display: none !important; }'
                 ].join('\n');
                 if (!existing) {
                     existing = document.createElement('style');
@@ -604,14 +639,15 @@
                 if (existing.textContent !== css) {
                     existing.textContent = css;
                 }
+                ensureAudioOnlyCover(true);
                 installAudioOnlyGuard();
                 if (isNativeAudioOnlyActive()) {
                     silenceAllWebVideos();
                 } else {
-                    // Fallback audio-only mode: force lowest quality tier while keeping video hidden & blocked
                     applyShortsQualityInternal('tiny');
                 }
             } else {
+                ensureAudioOnlyCover(false);
                 if (document.documentElement) {
                     document.documentElement.removeAttribute('data-ts-audio-only');
                 }

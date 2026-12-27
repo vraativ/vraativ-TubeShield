@@ -86,6 +86,10 @@ object LiquidGlassHelper {
                 binding.seekAudioProgress.progressTintList = ColorStateList.valueOf(GOLD_ACCENT)
                 binding.seekAudioProgress.thumbTintList = ColorStateList.valueOf(GOLD_HIGHLIGHT)
                 binding.btnDataSaverPill.setTextColor(GOLD_HIGHLIGHT)
+                val goldEq = ColorStateList.valueOf(GOLD_ACCENT)
+                binding.eqBar1.backgroundTintList = goldEq
+                binding.eqBar2.backgroundTintList = goldEq
+                binding.eqBar3.backgroundTintList = goldEq
             }
             liquidGlass -> {
                 binding.btnShieldDashboard.setBackgroundResource(
@@ -123,14 +127,18 @@ object LiquidGlassHelper {
     private fun restoreAudioBarAccent(ctx: Context, binding: ActivityMainBinding) {
         val activeColor = ContextCompat.getColor(ctx, R.color.shield_active)
         val activeStroke = ContextCompat.getColor(ctx, R.color.shield_active_stroke)
+        val activeList = ColorStateList.valueOf(activeColor)
         binding.btnAudioPlayPause.setBackgroundResource(R.drawable.bg_shield_pill_active)
-        binding.btnAudioPlayPause.imageTintList = ColorStateList.valueOf(activeColor)
+        binding.btnAudioPlayPause.imageTintList = activeList
         binding.btnAudioBitrate.setTextColor(activeColor)
         binding.btnAudioBitrate.strokeColor = ColorStateList.valueOf(activeStroke)
         binding.tvAudioSubtitle.setTextColor(activeColor)
-        binding.seekAudioProgress.progressTintList = ColorStateList.valueOf(activeColor)
-        binding.seekAudioProgress.thumbTintList = ColorStateList.valueOf(activeColor)
+        binding.seekAudioProgress.progressTintList = activeList
+        binding.seekAudioProgress.thumbTintList = activeList
         binding.btnDataSaverPill.setTextColor(Color.parseColor("#34D399"))
+        binding.eqBar1.backgroundTintList = activeList
+        binding.eqBar2.backgroundTintList = activeList
+        binding.eqBar3.backgroundTintList = activeList
     }
 
     fun applyToBottomSheet(

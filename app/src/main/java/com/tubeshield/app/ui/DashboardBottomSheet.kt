@@ -47,6 +47,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
     private lateinit var prefsManager: PrefsManager
     private var callback: Callback? = null
     private var showAllTime = false
+    private var lastRolledScope: Boolean? = null
     private var updatingUi = false
     private var selectedVideoQuality = "auto"
     private var selectedShortsQuality = "auto"
@@ -116,6 +117,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         )
         if (settings.masterEnabled && settings.animationsEnabled) {
             MotionHelper.startGlowPulse(binding.shieldCircle, true)
+            MotionHelper.startLogoFloatMotion(binding.ivMasterShield, true)
         }
     }
 
@@ -140,7 +142,10 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
-        _binding?.let { MotionHelper.stopGlowPulse(it.shieldCircle) }
+        _binding?.let {
+            MotionHelper.stopGlowPulse(it.shieldCircle)
+            MotionHelper.stopLogoFloatMotion(it.ivMasterShield)
+        }
         super.onDestroyView()
         _binding = null
     }
@@ -279,10 +284,19 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
 
         // Stats
         val stats = if (showAllTime) prefsManager.getAllTimeStats() else prefsManager.getSessionStats()
-        b.tvStatAdsBlocked.text = Formatters.formatCount(stats.totalAdsBlocked)
-        b.tvStatVideoAds.text = Formatters.formatCount(stats.videoAdsSkipped)
-        b.tvStatSponsors.text = Formatters.formatCount(stats.sponsorsSkipped)
-        b.tvStatTimeSaved.text = Formatters.formatDuration(stats.secondsSaved)
+        val shouldRoll = settings.animationsEnabled && lastRolledScope != showAllTime
+        if (shouldRoll) {
+            lastRolledScope = showAllTime
+            MotionHelper.animateCounterRoll(b.tvStatAdsBlocked, stats.totalAdsBlocked, Formatters::formatCount, true)
+            MotionHelper.animateCounterRoll(b.tvStatVideoAds, stats.videoAdsSkipped, Formatters::formatCount, true)
+            MotionHelper.animateCounterRoll(b.tvStatSponsors, stats.sponsorsSkipped, Formatters::formatCount, true)
+            MotionHelper.animateCounterRoll(b.tvStatTimeSaved, stats.secondsSaved.toLong(), { Formatters.formatDuration(it.toDouble()) }, true)
+        } else {
+            b.tvStatAdsBlocked.text = Formatters.formatCount(stats.totalAdsBlocked)
+            b.tvStatVideoAds.text = Formatters.formatCount(stats.videoAdsSkipped)
+            b.tvStatSponsors.text = Formatters.formatCount(stats.sponsorsSkipped)
+            b.tvStatTimeSaved.text = Formatters.formatDuration(stats.secondsSaved)
+        }
 
         // Recent activity (latest 8 entries)
         renderRecentEvents(prefsManager.getRecentEvents().take(8))
@@ -291,8 +305,10 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         val isGlowing = b.shieldCircle.tag != null
         if (shouldGlow && !isGlowing) {
             MotionHelper.startGlowPulse(b.shieldCircle, true)
+            MotionHelper.startLogoFloatMotion(b.ivMasterShield, true)
         } else if (!shouldGlow && isGlowing) {
             MotionHelper.stopGlowPulse(b.shieldCircle)
+            MotionHelper.stopLogoFloatMotion(b.ivMasterShield)
         }
 
         updatingUi = false
