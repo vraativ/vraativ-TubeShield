@@ -119,8 +119,8 @@ class WatchHistoryHelperTest {
         assertEquals("0:45", WatchHistoryHelper.formatVideoDuration(45))
         assertEquals("2:05", WatchHistoryHelper.formatVideoDuration(125))
         assertEquals("1:01:01", WatchHistoryHelper.formatVideoDuration(3661))
-        assertEquals("Just now", WatchHistoryHelper.formatRelativeTime(10_000L, 25_000L))
-        assertEquals("5m ago", WatchHistoryHelper.formatRelativeTime(0L, 300_000L))
-        assertEquals("2h ago", WatchHistoryHelper.formatRelativeTime(0L, 7_200_000L))
+        assertEquals("Just now", WatchHistoryHelper.formatRelativeTime(1_000_000L, 1_015_000L))
+        assertEquals("5m ago", WatchHistoryHelper.formatRelativeTime(1_000_000L, 1_300_000L))
+        assertEquals("2h ago", WatchHistoryHelper.formatRelativeTime(1_000_000L, 8_200_000L))
     }
 }
