@@ -18,7 +18,7 @@ data class UpdateInfo(
 object AppUpdateHelper {
 
     const val GITHUB_OWNER = "vraativ"
-    const val GITHUB_REPO = "TubeShield"
+    const val GITHUB_REPO = "vraativ-TubeShield"
     const val LATEST_RELEASE_API = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
     const val RELEASES_PAGE_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases"
 

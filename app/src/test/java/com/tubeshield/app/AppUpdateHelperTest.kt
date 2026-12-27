@@ -28,12 +28,12 @@ class AppUpdateHelperTest {
               "draft": false,
               "prerelease": false,
               "body": "Liquid Glass polish + faster video startup",
-              "html_url": "https://github.com/vraativ/TubeShield/releases/tag/v1.2.0",
+              "html_url": "https://github.com/vraativ/vraativ-TubeShield/releases/tag/v1.2.0",
               "assets": [
                 {
                   "name": "TubeShield-v1.2.0.apk",
                   "size": 6291456,
-                  "browser_download_url": "https://github.com/vraativ/TubeShield/releases/download/v1.2.0/TubeShield-v1.2.0.apk"
+                  "browser_download_url": "https://github.com/vraativ/vraativ-TubeShield/releases/download/v1.2.0/TubeShield-v1.2.0.apk"
                 }
               ]
             }
