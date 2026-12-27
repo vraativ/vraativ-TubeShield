@@ -1256,8 +1256,16 @@
             if (existing.textContent !== state.config.cssText) {
                 existing.textContent = state.config.cssText;
             }
-        } else if (existing && existing.parentNode) {
-            existing.parentNode.removeChild(existing);
+        } else {
+            if (existing && existing.parentNode) {
+                existing.parentNode.removeChild(existing);
+            }
+            safeCall(function () {
+                var hidden = document.querySelectorAll('[data-ts-ad-hidden="1"]');
+                for (var i = 0; i < hidden.length; i++) {
+                    hidden[i].removeAttribute('data-ts-ad-hidden');
+                }
+            });
         }
     }
 
@@ -1391,11 +1399,25 @@
         'ytm-promoted-sparkles-web-renderer',
         'ytm-promoted-sparkles-text-search-renderer',
         'ytm-promoted-video-renderer',
+        'ytm-compact-promoted-video-renderer',
+        'ytm-sparkles-web-renderer',
         'ytm-statement-banner-renderer',
         'ytm-companion-ad-renderer',
         'ytm-in-feed-ad-layout-renderer',
+        'in-feed-ad-layout-renderer',
         'ytm-ad-slot-renderer',
         'ytm-carousel-ad-renderer',
+        'ytm-square-ad-renderer',
+        'ytm-channel-ad-renderer',
+        'ytm-brand-video-shelf-renderer',
+        'ytm-brand-video-singleton-renderer',
+        'ytm-feed-ad-metadata-view-model',
+        'feed-ad-metadata-view-model',
+        'ad-avatar-lockup-view-model',
+        'ad-badge-view-model',
+        'ytm-video-display-button-group-renderer',
+        'ytm-video-display-billboard-expandable-video-renderer',
+        'ytm-video-display-full-buttoned-short-renderer',
         'ytd-ad-slot-renderer',
         'ytd-in-feed-ad-layout-renderer',
         'ytd-display-ad-renderer',
@@ -1407,6 +1429,85 @@
         '#player-ads',
         '.ytp-ad-overlay-container'
     ].join(',');
+
+    var FEED_CARD_SELECTORS = [
+        'ytm-rich-item-renderer',
+        'ytm-video-with-context-renderer',
+        'ytm-media-item',
+        'ytm-compact-video-renderer',
+        'ytd-rich-item-renderer',
+        'ytd-video-renderer'
+    ].join(',');
+
+    var AD_CHILD_HINT_SELECTORS = [
+        'ad-slot-renderer',
+        'ytm-ad-slot-renderer',
+        'in-feed-ad-layout-renderer',
+        'ytm-in-feed-ad-layout-renderer',
+        'feed-ad-metadata-view-model',
+        'ytm-feed-ad-metadata-view-model',
+        'ad-avatar-lockup-view-model',
+        'ad-badge-view-model',
+        '.badge-style-type-ad',
+        '.ytm-badge-and-byline-ad-badge',
+        'a[href*="googleadservices.com"]',
+        'a[href*="doubleclick.net"]',
+        'a[href*="/pagead/"]',
+        'a[href*="/aclk?"]'
+    ].join(',');
+
+    var SPONSORED_BADGE_EXACT_RE = /^(?:sponsored|ad|प्रायोजित|विज्ञापन)$/i;
+    var SPONSORED_BYLINE_PREFIX_RE = /^(?:sponsored|प्रायोजित|विज्ञापन)\s*[·•|:\-]/i;
+
+    function isFeedCardSponsored(card) {
+        if (!card || !card.querySelector) return false;
+        if (card.querySelector(AD_CHILD_HINT_SELECTORS)) {
+            return true;
+        }
+        var badges = card.querySelectorAll(
+            'ytm-badge-supported-renderer, badge-shape, .ad-badge, .ytm-badge-and-byline-renderer span, ' +
+            '.ytm-badge-and-byline-item-byline, .media-item-metadata span, span.yt-core-attributed-string, ' +
+            'div.yt-core-attributed-string, [role="text"], b, strong'
+        );
+        for (var i = 0; i < badges.length && i < 40; i++) {
+            var node = badges[i];
+            if (node.closest && node.closest('h3, h4, .media-item-headline, .video-title, #video-title')) {
+                continue;
+            }
+            var txt = (node.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+            if (!txt || txt.length > 64) continue;
+            if (SPONSORED_BADGE_EXACT_RE.test(txt) || SPONSORED_BYLINE_PREFIX_RE.test(txt)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function hideSponsoredFeedCards() {
+        var newlyHidden = 0;
+        var cards = document.querySelectorAll(FEED_CARD_SELECTORS);
+        for (var i = 0; i < cards.length; i++) {
+            var card = cards[i];
+            if (card.parentElement && card.parentElement.closest && card.parentElement.closest('[data-ts-ad-hidden="1"]')) {
+                continue;
+            }
+            var sponsored = isFeedCardSponsored(card);
+            var isHidden = card.getAttribute('data-ts-ad-hidden') === '1';
+            if (sponsored) {
+                if (!isHidden) {
+                    card.setAttribute('data-ts-ad-hidden', '1');
+                }
+                if (!card.getAttribute('data-ts-counted')) {
+                    card.setAttribute('data-ts-counted', '1');
+                    newlyHidden++;
+                }
+            } else if (isHidden) {
+                // YouTube recycled this DOM slot for a normal video — unhide cleanly
+                card.removeAttribute('data-ts-ad-hidden');
+            }
+        }
+        return newlyHidden;
+    }
 
     function countHiddenBanners() {
         if (!state.config.masterEnabled || !state.config.blockBanners) return;
@@ -1422,6 +1523,13 @@
                     if (!sampleTag) {
                         sampleTag = (el.tagName || 'ad').toLowerCase();
                     }
+                }
+            }
+            var sponsoredCount = hideSponsoredFeedCards();
+            if (sponsoredCount > 0) {
+                newlyHidden += sponsoredCount;
+                if (!sampleTag) {
+                    sampleTag = 'sponsored feed ad';
                 }
             }
             if (newlyHidden > 0 && bridge && bridge.onBannersHidden) {
