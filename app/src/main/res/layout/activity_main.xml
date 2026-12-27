@@ -396,6 +396,20 @@
                 android:textSize="10.5sp" />
         </LinearLayout>
 
+        <!-- Live Audio Data Usage Strip (0 KB extra data; uses offline TrafficStats) -->
+        <TextView
+            android:id="@+id/tvAudioDataUsed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Audio Data: 0 B · Live: 0 KB/s · Session: 0 B"
+            android:textColor="@color/shield_active"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
         <!-- Full Music Transport Row: Shuffle · Prev · Hero Play/Pause (with Glow) · Next · Repeat -->
         <LinearLayout
             android:layout_width="match_parent"

@@ -92,6 +92,7 @@ object LiquidGlassHelper {
                 binding.btnAudioQueue.setTextColor(GOLD_HIGHLIGHT)
                 binding.btnAudioQueue.strokeColor = ColorStateList.valueOf(GOLD_STROKE)
                 binding.tvAudioSubtitle.setTextColor(GOLD_ACCENT)
+                binding.tvAudioDataUsed.setTextColor(GOLD_HIGHLIGHT)
                 binding.seekAudioProgress.progressTintList = ColorStateList.valueOf(GOLD_ACCENT)
                 binding.seekAudioProgress.thumbTintList = ColorStateList.valueOf(GOLD_HIGHLIGHT)
                 binding.btnDataSaverPill.setTextColor(GOLD_HIGHLIGHT)
@@ -177,6 +178,7 @@ object LiquidGlassHelper {
         binding.btnAudioQueue.setTextColor(activeColor)
         binding.btnAudioQueue.strokeColor = ColorStateList.valueOf(activeStroke)
         binding.tvAudioSubtitle.setTextColor(activeColor)
+        binding.tvAudioDataUsed.setTextColor(activeColor)
         binding.seekAudioProgress.progressTintList = activeList
         binding.seekAudioProgress.thumbTintList = activeList
         binding.btnDataSaverPill.setTextColor(Color.parseColor("#34D399"))

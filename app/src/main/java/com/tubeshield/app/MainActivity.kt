@@ -170,6 +170,7 @@ class MainActivity :
     private var dataMeterPrevSampleMs: Long = 0L
     private var dataMeterSmoothedBps: Double = 0.0
     private var dataMeterLastTotalBytes: Long = 0L
+    private var audioTrackStartBytes: Long = -1L
     private val dataMeterRunnable = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed || isInBackground || !currentSettings.showDataMetersEnabled) return
@@ -800,6 +801,9 @@ class MainActivity :
             val speedProgress = (kotlin.math.log10(1.0 + kbpsSpeed) / kotlin.math.log10(1.0 + 20480.0)).toFloat()
             val (sVal, sUnit) = formatCompactSpeed(dataMeterSmoothedBps.toLong())
             binding.gaugeDataSpeed.setReading(speedProgress, sVal, sUnit)
+            if (currentSettings.audioOnlyMode && binding.audioOnlyBar.visibility == View.VISIBLE) {
+                updateMusicDataUsedUi(nowBytes)
+            }
         }
     }
 
@@ -2676,6 +2680,7 @@ class MainActivity :
         audioTitleHint = currentVideoTitle
         audioChannelHint = ""
         audioOnlyWebFallbackVideoId = ""
+        audioTrackStartBytes = readUidTotalBytes()
         if (musicPlayerMinimized) {
             MotionHelper.animateFloatingCard(binding.audioOnlyBar, false, currentSettings.animationsEnabled)
             MotionHelper.animateFloatingCard(binding.floatingMusicBubble, true, currentSettings.animationsEnabled)
@@ -2685,6 +2690,7 @@ class MainActivity :
         }
         updateDataSaverPillUi()
         updateAudioEqualizerUi(false)
+        updateMusicDataUsedUi(audioTrackStartBytes)
         val initialTitle = currentVideoTitle.ifBlank { getString(R.string.data_saver_loading) }
         binding.tvAudioTitle.text = initialTitle
         binding.tvMiniMusicTitle.text = initialTitle
@@ -2913,15 +2919,38 @@ class MainActivity :
             } else {
                 "0:00"
             }
+            val nowUidBytes = readUidTotalBytes()
+            val trackUsedBytes = updateMusicDataUsedUi(nowUidBytes)
+            val usedTxt = formatHumanBytes(trackUsedBytes)
             val savePct = DataSaverHelper.estimateSavingsPercent(kbps)
-            val totalSaved = DataSaverHelper.formatDataSaved(prefsManager.getDataBytesSaved() + unsavedDataBytesBuffer)
             binding.tvAudioSubtitle.text = if (isBuffering) {
-                getString(R.string.data_saver_loading)
+                "Data: $usedTxt · ${getString(R.string.data_saver_loading)}"
             } else {
-                "${kbps} kbps · ~${savePct}% saved · Total $totalSaved"
+                "Data: $usedTxt · ${kbps}k · ~${savePct}% saved"
             }
             saveAudioOnlyWatchHistory(force = false)
         }
+    }
+
+    private fun updateMusicDataUsedUi(nowUidBytes: Long): Long {
+        if (nowUidBytes >= 0L && audioTrackStartBytes < 0L) {
+            audioTrackStartBytes = nowUidBytes
+        }
+        val trackUsedBytes = if (audioTrackStartBytes >= 0L && nowUidBytes >= 0L) {
+            (nowUidBytes - audioTrackStartBytes).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val sessionBytes = if (dataMeterBaselineBytes >= 0L && nowUidBytes >= 0L) {
+            (nowUidBytes - dataMeterBaselineBytes).coerceAtLeast(0L)
+        } else {
+            dataMeterLastTotalBytes
+        }
+        val usedTxt = formatHumanBytes(trackUsedBytes)
+        val speedTxt = formatHumanSpeed(dataMeterSmoothedBps.toLong())
+        val sessionTxt = formatHumanBytes(sessionBytes)
+        binding.tvAudioDataUsed.text = getString(R.string.music_data_used_strip, usedTxt, speedTxt, sessionTxt)
+        return trackUsedBytes
     }
 
     override fun onAudioDataSavedTick(elapsedSeconds: Double, kbps: Int) {

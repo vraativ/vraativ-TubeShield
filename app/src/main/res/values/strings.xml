@@ -153,6 +153,7 @@
     <string name="music_repeat_on">Repeat Track ON</string>
     <string name="music_repeat_off">Repeat Track OFF</string>
     <string name="music_search_song">Search Song</string>
+    <string name="music_data_used_strip">Audio Data: %1$s · Live: %2$s · Session: %3$s</string>
     <string name="splash_title">YouTube</string>
     <string name="splash_subtitle">Developed by Pratik</string>
 </resources>
