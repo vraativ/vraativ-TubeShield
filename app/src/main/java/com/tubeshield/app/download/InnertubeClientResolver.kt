@@ -2,6 +2,7 @@ package com.tubeshield.app.download
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -10,9 +11,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Resolves direct progressive MP4/WebM stream URLs using YouTube's Innertube player API
- * across standard mobile/VR client profiles, avoiding PO-token HTTP 403 errors seen when
- * fetching MWEB/WEB player URLs outside the WebView context.
+ * Resolves direct progressive + adaptive (video-only H.264 & audio-only M4A) stream URLs
+ * using YouTube's Innertube player API with PO-token-free client profiles (VISIONOS and
+ * IOS_PRODUCER first, matching yt-dlp late-2026 defaults), avoiding ANDROID_VR 403 errors
+ * and omitting browser Origin/Referer headers on native/JS-less client calls.
  */
 object InnertubeClientResolver {
 
@@ -29,42 +31,103 @@ object InnertubeClientResolver {
         val deviceModel: String? = null,
         val osName: String? = null,
         val osVersion: String? = null,
-        val androidSdkVersion: Int? = null
+        val androidSdkVersion: Int? = null,
+        val sendOriginReferer: Boolean = false
     )
 
-    // Ordered by reliability for unencrypted direct progressive MP4 streams without PO-token 403s.
+    data class ParsedClientStreams(
+        val progressiveVideos: List<VideoFormatOption>,
+        val adaptiveVideos: List<VideoFormatOption>,
+        val adaptiveAudios: List<VideoFormatOption>
+    ) {
+        val hasDirectStreams: Boolean
+            get() = progressiveVideos.isNotEmpty() || adaptiveVideos.isNotEmpty() || adaptiveAudios.isNotEmpty()
+    }
+
+    // Ordered by late-2026 reliability without GVS PO tokens or JS signature deciphering.
+    // Note: ANDROID_VR 1.65.10 returns HTTP 403 for all formats since August 2026, so it is excluded.
     val PROFILES: List<ClientProfile> = listOf(
         ClientProfile(
-            name = "ANDROID_VR",
-            clientNameHeader = "28",
-            version = "1.61.48",
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            deviceMake = "Oculus",
-            deviceModel = "Quest 3",
-            osName = "Android",
-            osVersion = "12L",
-            androidSdkVersion = 32
+            name = "VISIONOS",
+            clientNameHeader = "101",
+            version = "1.02",
+            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            deviceMake = "Apple",
+            deviceModel = "RealityDevice17,1",
+            osName = "visionOS",
+            osVersion = "26.5.23O471",
+            sendOriginReferer = false
+        ),
+        ClientProfile(
+            name = "IOS_PRODUCER",
+            clientNameHeader = "92",
+            version = "0.147.945",
+            userAgent = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            deviceMake = "Apple",
+            deviceModel = "iPhone16,2",
+            osName = "iPhone",
+            osVersion = "18.3.2.22D82",
+            sendOriginReferer = false
         ),
         ClientProfile(
             name = "ANDROID",
             clientNameHeader = "3",
-            version = "20.10.38",
-            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
+            version = "21.26.364",
+            userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
             osName = "Android",
             osVersion = "11",
-            androidSdkVersion = 30
+            androidSdkVersion = 30,
+            sendOriginReferer = false
         ),
         ClientProfile(
             name = "IOS",
             clientNameHeader = "5",
-            version = "20.10.4",
-            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            version = "21.26.4",
+            userAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
             deviceMake = "Apple",
             deviceModel = "iPhone16,2",
             osName = "iPhone",
-            osVersion = "18.3.2.22D82"
+            osVersion = "18.3.2.22D82",
+            sendOriginReferer = false
         )
     )
+
+    suspend fun fetchAllFormats(
+        videoId: String,
+        excludedClients: Set<String> = emptySet(),
+        stopOnFirstRichSuccess: Boolean = true
+    ): ResolvedFormats = withContext(Dispatchers.IO) {
+        val cleanId = videoId.trim()
+        if (!VIDEO_ID_REGEX.matches(cleanId)) {
+            return@withContext ResolvedFormats(emptyList(), emptyList())
+        }
+
+        val progressiveVideos = mutableListOf<VideoFormatOption>()
+        val adaptiveVideos = mutableListOf<VideoFormatOption>()
+        val adaptiveAudios = mutableListOf<VideoFormatOption>()
+
+        for (profile in PROFILES) {
+            if (profile.name in excludedClients) continue
+            val parsed = fetchForProfile(cleanId, profile)
+            if (parsed != null && parsed.hasDirectStreams) {
+                progressiveVideos.addAll(parsed.progressiveVideos)
+                adaptiveVideos.addAll(parsed.adaptiveVideos)
+                adaptiveAudios.addAll(parsed.adaptiveAudios)
+
+                val hasMuxableHd = parsed.adaptiveVideos.any { VideoDownloadHelper.isMuxableH264Mp4Video(it.mimeType) } &&
+                    parsed.adaptiveAudios.any { VideoDownloadHelper.isMp4AacAudio(it.mimeType) }
+                if (stopOnFirstRichSuccess && hasMuxableHd) {
+                    break
+                }
+            }
+        }
+
+        VideoDownloadHelper.buildResolvedFormats(
+            progressiveVideos = progressiveVideos,
+            adaptiveVideos = adaptiveVideos,
+            adaptiveAudios = adaptiveAudios
+        )
+    }
 
     suspend fun fetchProgressiveFormats(
         videoId: String,
@@ -75,16 +138,16 @@ object InnertubeClientResolver {
 
         val allCandidates = mutableListOf<VideoFormatOption>()
         for (profile in PROFILES) {
-            val found = fetchForProfile(cleanId, profile)
-            if (found.isNotEmpty()) {
-                allCandidates.addAll(found)
+            val parsed = fetchForProfile(cleanId, profile) ?: continue
+            if (parsed.progressiveVideos.isNotEmpty()) {
+                allCandidates.addAll(parsed.progressiveVideos)
                 if (stopOnFirstSuccess) break
             }
         }
         deduplicateAndSort(allCandidates)
     }
 
-    private fun fetchForProfile(videoId: String, profile: ClientProfile): List<VideoFormatOption> {
+    private fun fetchForProfile(videoId: String, profile: ClientProfile): ParsedClientStreams? {
         var conn: HttpURLConnection? = null
         return try {
             val payload = buildRequestPayload(videoId, profile)
@@ -98,7 +161,10 @@ object InnertubeClientResolver {
                 setRequestProperty("User-Agent", profile.userAgent)
                 setRequestProperty("X-YouTube-Client-Name", profile.clientNameHeader)
                 setRequestProperty("X-YouTube-Client-Version", profile.version)
-                setRequestProperty("Origin", "https://www.youtube.com")
+                if (profile.sendOriginReferer) {
+                    setRequestProperty("Origin", "https://www.youtube.com")
+                    setRequestProperty("Referer", "https://www.youtube.com/")
+                }
             }
 
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
@@ -107,15 +173,15 @@ object InnertubeClientResolver {
             }
 
             if (conn.responseCode !in 200..299) {
-                return emptyList()
+                return null
             }
 
             val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use {
                 it.readText()
             }
-            parsePlayerFormatsResponse(body, videoId, profile)
+            parsePlayerAllStreamsResponse(body, videoId, profile)
         } catch (_: Exception) {
-            emptyList()
+            null
         } finally {
             try {
                 conn?.disconnect()
@@ -146,35 +212,87 @@ object InnertubeClientResolver {
         }.toString()
     }
 
+    fun parsePlayerAllStreamsResponse(
+        jsonBody: String,
+        videoId: String,
+        profile: ClientProfile
+    ): ParsedClientStreams {
+        val root = try {
+            JSONObject(jsonBody)
+        } catch (_: Exception) {
+            return ParsedClientStreams(emptyList(), emptyList(), emptyList())
+        }
+
+        val streamingData = root.optJSONObject("streamingData")
+            ?: return ParsedClientStreams(emptyList(), emptyList(), emptyList())
+
+        val progressiveVideos = parseFormatArray(
+            array = streamingData.optJSONArray("formats"),
+            videoId = videoId,
+            profile = profile,
+            isAdaptive = false
+        ).filter { !it.isAudioOnly }
+
+        val adaptiveAll = parseFormatArray(
+            array = streamingData.optJSONArray("adaptiveFormats"),
+            videoId = videoId,
+            profile = profile,
+            isAdaptive = true
+        )
+        val adaptiveVideos = adaptiveAll.filter { !it.isAudioOnly }
+        val adaptiveAudios = adaptiveAll.filter { it.isAudioOnly }
+
+        return ParsedClientStreams(
+            progressiveVideos = progressiveVideos,
+            adaptiveVideos = adaptiveVideos,
+            adaptiveAudios = adaptiveAudios
+        )
+    }
+
     fun parsePlayerFormatsResponse(
         jsonBody: String,
         videoId: String,
         profile: ClientProfile
     ): List<VideoFormatOption> {
-        val root = try {
-            JSONObject(jsonBody)
-        } catch (_: Exception) {
-            return emptyList()
-        }
+        val parsed = parsePlayerAllStreamsResponse(jsonBody, videoId, profile)
+        return VideoDownloadHelper.sortFormats(parsed.progressiveVideos)
+    }
 
-        val streamingData = root.optJSONObject("streamingData") ?: return emptyList()
-        val formatsArr = streamingData.optJSONArray("formats") ?: return emptyList()
+    private fun parseFormatArray(
+        array: JSONArray?,
+        videoId: String,
+        profile: ClientProfile,
+        isAdaptive: Boolean
+    ): List<VideoFormatOption> {
+        if (array == null) return emptyList()
         val results = mutableListOf<VideoFormatOption>()
 
-        for (i in 0 until formatsArr.length()) {
-            val f = formatsArr.optJSONObject(i) ?: continue
+        for (i in 0 until array.length()) {
+            val f = array.optJSONObject(i) ?: continue
             val url = f.optString("url", "").trim()
             if (!VideoDownloadHelper.isDirectHttpUrl(url)) continue
 
-            val mimeType = f.optString("mimeType", "video/mp4").ifBlank { "video/mp4" }
-            if (!mimeType.startsWith("video/", ignoreCase = true)) continue
+            val mimeType = f.optString("mimeType", "").trim()
+            val isAudio = mimeType.startsWith("audio/", ignoreCase = true)
+            val isVideo = mimeType.startsWith("video/", ignoreCase = true)
+            if (!isAudio && !isVideo) continue
 
-            val qualityLabel = f.optString("qualityLabel", "").ifBlank {
-                f.optString("quality", "Video").ifBlank { "Video" }
-            }
             val contentLength = f.optString("contentLength", "0").toLongOrNull()
                 ?: f.optLong("contentLength", 0L).coerceAtLeast(0L)
             val itag = f.optInt("itag", 0)
+            val bitrate = f.optInt("bitrate", 0).coerceAtLeast(0)
+            val fps = f.optInt("fps", 0).coerceAtLeast(0)
+            val height = f.optInt("height", 0).coerceAtLeast(0)
+            val codecs = VideoDownloadHelper.extractCodecs(mimeType)
+
+            val qualityLabel = if (isAudio) {
+                val kbps = ((bitrate + 500) / 1000).coerceAtLeast(0)
+                if (kbps > 0) "${kbps}kbps" else f.optString("audioQuality", "Audio")
+            } else {
+                f.optString("qualityLabel", "").ifBlank {
+                    if (height > 0) "${height}p" else f.optString("quality", "Video").ifBlank { "Video" }
+                }
+            }
 
             results.add(
                 VideoFormatOption(
@@ -185,14 +303,20 @@ object InnertubeClientResolver {
                     itag = itag,
                     videoId = videoId,
                     customUserAgent = profile.userAgent,
-                    origin = "https://www.youtube.com",
-                    referer = "https://www.youtube.com/",
-                    includeCookies = false
+                    origin = if (profile.sendOriginReferer) "https://www.youtube.com" else null,
+                    referer = if (profile.sendOriginReferer) "https://www.youtube.com/" else null,
+                    includeCookies = false,
+                    isAudioOnly = isAudio,
+                    isAdaptiveVideoOnly = isAdaptive && isVideo,
+                    clientName = profile.name,
+                    bitrate = bitrate,
+                    fps = fps,
+                    codecs = codecs,
+                    height = height
                 )
             )
         }
-
-        return VideoDownloadHelper.sortFormats(results)
+        return results
     }
 
     fun deduplicateAndSort(candidates: List<VideoFormatOption>): List<VideoFormatOption> {

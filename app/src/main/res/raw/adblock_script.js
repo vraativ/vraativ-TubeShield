@@ -920,27 +920,47 @@
         safeCall(function () {
             if (!data || typeof data !== 'object') return;
             var videoId = (data.videoDetails && data.videoDetails.videoId) || '';
-            var formats = data.streamingData && data.streamingData.formats;
-            if (!videoId || !Array.isArray(formats) || formats.length === 0) return;
+            var sd = data.streamingData;
+            if (!videoId || !sd) return;
+            var prog = Array.isArray(sd.formats) ? sd.formats : [];
+            var adapt = Array.isArray(sd.adaptiveFormats) ? sd.adaptiveFormats : [];
+            if (prog.length === 0 && adapt.length === 0) return;
 
             var extracted = [];
             var seen = {};
-            for (var i = 0; i < formats.length; i++) {
-                var f = formats[i];
-                if (!f || typeof f.url !== 'string') continue;
-                var u = f.url.trim();
-                if (!/^https?:\/\//i.test(u) || seen[u]) continue;
-                seen[u] = true;
-                var sizeNum = parseInt(f.contentLength || '0', 10);
-                if (!isFinite(sizeNum) || sizeNum < 0) sizeNum = 0;
-                extracted.push({
-                    url: u,
-                    qualityLabel: f.qualityLabel || f.quality || 'Video',
-                    mimeType: f.mimeType || 'video/mp4',
-                    contentLength: sizeNum,
-                    itag: typeof f.itag === 'number' ? f.itag : 0
-                });
+            function collect(arr, isAdaptive) {
+                for (var i = 0; i < arr.length; i++) {
+                    var f = arr[i];
+                    if (!f || typeof f.url !== 'string') continue;
+                    var u = f.url.trim();
+                    if (!/^https?:\/\//i.test(u) || seen[u]) continue;
+                    seen[u] = true;
+                    var mime = f.mimeType || 'video/mp4';
+                    var isAudio = mime.toLowerCase().indexOf('audio/') === 0;
+                    var sizeNum = parseInt(f.contentLength || '0', 10);
+                    if (!isFinite(sizeNum) || sizeNum < 0) sizeNum = 0;
+                    var bitrate = parseInt(f.bitrate || '0', 10);
+                    if (!isFinite(bitrate) || bitrate < 0) bitrate = 0;
+                    var fps = parseInt(f.fps || '0', 10);
+                    if (!isFinite(fps) || fps < 0) fps = 0;
+                    var height = parseInt(f.height || '0', 10);
+                    if (!isFinite(height) || height < 0) height = 0;
+                    extracted.push({
+                        url: u,
+                        qualityLabel: f.qualityLabel || (isAudio && bitrate > 0 ? Math.round(bitrate / 1000) + 'kbps' : (f.quality || (isAudio ? 'Audio' : 'Video'))),
+                        mimeType: mime,
+                        contentLength: sizeNum,
+                        itag: typeof f.itag === 'number' ? f.itag : 0,
+                        isAudioOnly: isAudio,
+                        isAdaptiveVideoOnly: isAdaptive && !isAudio,
+                        bitrate: bitrate,
+                        fps: fps,
+                        height: height
+                    });
+                }
             }
+            collect(prog, false);
+            collect(adapt, true);
             if (extracted.length > 0) {
                 state.capturedFormatsByVideoId[videoId] = extracted;
             }

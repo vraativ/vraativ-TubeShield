@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -27,15 +28,24 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 sealed class DownloadResult {
-    data class Success(val uri: Uri?, val fileName: String, val bytesWritten: Long) : DownloadResult()
+    data class Success(
+        val uri: Uri?,
+        val fileName: String,
+        val bytesWritten: Long,
+        val isAudio: Boolean = false
+    ) : DownloadResult()
+
     data class Failure(val message: String) : DownloadResult()
 }
 
 /**
- * Downloads a direct video stream using chunked HTTP Range requests (to avoid
- * YouTube CDN 403/throttling), falls back to fresh Innertube ANDROID_VR/ANDROID/IOS
- * URLs if the WebView URL returns HTTP 403, and saves directly into the device Gallery
- * (Movies/TubeShield) via MediaStore.
+ * Downloads direct progressive video, adaptive HD H.264+AAC video (losslessly muxed
+ * on-device via MediaExtractor+MediaMuxer), or audio-only M4A tracks.
+ *
+ * Omits browser Origin/Referer headers for native/JS-less Innertube clients (VISIONOS,
+ * IOS_PRODUCER, ANDROID, IOS), tries Range chunking with a plain-GET fallback on 403,
+ * rotates across excluded clients when a client fails, and saves straight to the phone
+ * Gallery (Movies/TubeShield) or Music library (Music/TubeShield).
  */
 object GalleryDownloader {
 
@@ -44,9 +54,16 @@ object GalleryDownloader {
     private const val BUFFER_SIZE = 32 * 1024
     private const val CHUNK_SIZE_BYTES = 2L * 1024L * 1024L // 2 MB Range chunks
     private const val MAX_CHUNK_RETRIES = 2
+    private const val TEMP_DIR_NAME = "dl_tmp"
+    private const val STALE_TEMP_MS = 60L * 60L * 1000L
     private val nextNotificationId = AtomicInteger(5100)
 
     private class HttpStatusException(val code: Int, message: String) : IOException(message)
+
+    private sealed class AttemptOutcome {
+        data class Ok(val result: DownloadResult.Success) : AttemptOutcome()
+        data class Fail(val cause: Exception) : AttemptOutcome()
+    }
 
     suspend fun downloadToGallery(
         context: Context,
@@ -57,73 +74,236 @@ object GalleryDownloader {
         val appContext = context.applicationContext
         val notifManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureNotificationChannel(appContext, notifManager)
+        cleanupStaleTempFiles(appContext)
 
         val notifId = nextNotificationId.getAndIncrement()
         val safeTitle = videoTitle.trim().ifBlank { "YouTube Video" }
 
-        showProgressNotification(appContext, notifManager, notifId, safeTitle, -1, format.contentLengthBytes, 0L)
+        val startLabel = if (format.isAudioOnly) "Downloading audio…" else appContext.getString(R.string.download_started)
+        showProgressNotification(appContext, notifManager, notifId, safeTitle, -1, format.estimatedTotalBytes, 0L, startLabel)
 
-        // Build candidate list: start with user's selected format, then resolve fresh fallback clients on 403/error.
         val triedUrls = HashSet<String>()
+        val failedClients = LinkedHashSet<String>()
         val candidates = ArrayDeque<VideoFormatOption>()
         candidates.addLast(format)
-        var fallbackResolved = false
         var lastError: Exception? = null
+        var fallbackQueries = 0
 
         while (candidates.isNotEmpty()) {
             val candidate = candidates.removeFirst()
             if (!triedUrls.add(candidate.url)) continue
 
-            val attempt = tryDownloadCandidate(
-                appContext = appContext,
-                notifManager = notifManager,
-                notifId = notifId,
-                candidate = candidate,
-                safeTitle = safeTitle,
-                defaultUserAgent = userAgent
-            )
-
-            if (attempt is DownloadResult.Success) {
-                return@withContext attempt
+            val attempt = when {
+                candidate.isAdaptiveVideoOnly && candidate.pairedAudio != null -> {
+                    tryDownloadAndMuxAdaptive(
+                        appContext = appContext,
+                        notifManager = notifManager,
+                        notifId = notifId,
+                        videoCandidate = candidate,
+                        audioCandidate = candidate.pairedAudio,
+                        safeTitle = safeTitle,
+                        defaultUserAgent = userAgent,
+                        excludedClients = failedClients
+                    )
+                }
+                else -> {
+                    tryDownloadSingleStreamToMediaStore(
+                        appContext = appContext,
+                        notifManager = notifManager,
+                        notifId = notifId,
+                        candidate = candidate,
+                        safeTitle = safeTitle,
+                        defaultUserAgent = userAgent
+                    )
+                }
             }
 
-            val err = (attempt as _InternalFailure).cause
+            if (attempt is AttemptOutcome.Ok) {
+                return@withContext attempt.result
+            }
+
+            val err = (attempt as AttemptOutcome.Fail).cause
             lastError = err
+            if (candidate.clientName.isNotBlank()) {
+                failedClients.add(candidate.clientName)
+            }
 
-            val shouldTryFallback = !fallbackResolved &&
-                format.videoId.isNotBlank() &&
-                (err is HttpStatusException && err.code in listOf(403, 404, 410, 429) || err is IOException)
-
-            if (shouldTryFallback) {
-                fallbackResolved = true
-                showProgressNotification(appContext, notifManager, notifId, safeTitle, -1, 0L, 0L)
-                val freshFormats = InnertubeClientResolver.fetchProgressiveFormats(format.videoId)
-                val ordered = prioritizeFallbackFormats(freshFormats, format)
-                for (f in ordered) {
-                    if (f.url !in triedUrls) {
-                        candidates.addLast(f)
+            val retryable = (err is HttpStatusException && err.code in listOf(403, 404, 410, 429)) || err is IOException
+            if (retryable && format.videoId.isNotBlank() && fallbackQueries < InnertubeClientResolver.PROFILES.size) {
+                val hasUnexhaustedClient = InnertubeClientResolver.PROFILES.any { it.name !in failedClients }
+                if (hasUnexhaustedClient && candidates.isEmpty()) {
+                    fallbackQueries++
+                    showProgressNotification(
+                        appContext,
+                        notifManager,
+                        notifId,
+                        safeTitle,
+                        -1,
+                        0L,
+                        0L,
+                        "Switching stream source…"
+                    )
+                    val fresh = InnertubeClientResolver.fetchAllFormats(
+                        videoId = format.videoId,
+                        excludedClients = failedClients,
+                        stopOnFirstRichSuccess = true
+                    )
+                    val pool = if (format.isAudioOnly) {
+                        fresh.audioOptions
+                    } else {
+                        fresh.videoOptions
+                    }
+                    val ordered = prioritizeFallbackFormats(pool, format)
+                    for (f in ordered) {
+                        if (f.url !in triedUrls) {
+                            candidates.addLast(f)
+                        }
                     }
                 }
             }
         }
 
-        val errorMsg = lastError?.message?.takeIf { it.isNotBlank() }
+        val baseMsg = lastError?.message?.takeIf { it.isNotBlank() }
             ?: appContext.getString(R.string.download_failed)
-        showFailedNotification(appContext, notifManager, notifId, safeTitle, errorMsg)
-        DownloadResult.Failure(errorMsg)
+        val triedSummary = if (failedClients.size > 1) {
+            " (tried ${failedClients.joinToString(", ")})"
+        } else {
+            ""
+        }
+        val finalMsg = baseMsg + triedSummary
+        showFailedNotification(appContext, notifManager, notifId, safeTitle, finalMsg)
+        DownloadResult.Failure(finalMsg)
     }
 
-    private sealed class _InternalAttempt
-    private class _InternalFailure(val cause: Exception) : _InternalAttempt()
+    private suspend fun tryDownloadAndMuxAdaptive(
+        appContext: Context,
+        notifManager: NotificationManager,
+        notifId: Int,
+        videoCandidate: VideoFormatOption,
+        audioCandidate: VideoFormatOption,
+        safeTitle: String,
+        defaultUserAgent: String,
+        excludedClients: Set<String>
+    ): AttemptOutcome {
+        val tempDir = File(appContext.cacheDir, TEMP_DIR_NAME).apply { if (!exists()) mkdirs() }
+        val stamp = "${System.currentTimeMillis()}_${notifId}"
+        val videoTmp = File(tempDir, "v_$stamp.mp4")
+        val audioTmp = File(tempDir, "a_$stamp.m4a")
+        val muxedTmp = File(tempDir, "m_$stamp.mp4")
 
-    private suspend fun tryDownloadCandidate(
+        val fileName = VideoDownloadHelper.sanitizeFileName(
+            rawTitle = safeTitle,
+            qualityLabel = videoCandidate.qualityLabel,
+            extension = "mp4"
+        )
+
+        return try {
+            // 1. Download video track (0% - 75%)
+            var lastNotifTime = 0L
+            downloadStreamToFile(
+                candidate = videoCandidate,
+                defaultUserAgent = defaultUserAgent,
+                destFile = videoTmp
+            ) { written, total ->
+                val now = System.currentTimeMillis()
+                if (now - lastNotifTime >= 350L || (total > 0L && written >= total)) {
+                    lastNotifTime = now
+                    val rawPct = computePercent(written, total)
+                    val scaledPct = if (rawPct >= 0) ((rawPct * 75) / 100).coerceIn(0, 75) else -1
+                    showProgressNotification(
+                        appContext, notifManager, notifId, safeTitle, scaledPct, total, written,
+                        if (scaledPct >= 0) "Video $scaledPct%" else "Downloading video…"
+                    )
+                }
+            }
+
+            // 2. Download paired audio track (75% - 92%), with fresh fallback audio if needed.
+            showProgressNotification(appContext, notifManager, notifId, safeTitle, 75, audioCandidate.contentLengthBytes, 0L, "Downloading audio…")
+            var audioErr: Exception? = null
+            val audioCandidates = ArrayDeque<VideoFormatOption>().apply { addLast(audioCandidate) }
+            val triedAudioUrls = HashSet<String>()
+            var audioSaved = false
+
+            while (audioCandidates.isNotEmpty() && !audioSaved) {
+                val aCand = audioCandidates.removeFirst()
+                if (!triedAudioUrls.add(aCand.url)) continue
+                try {
+                    downloadStreamToFile(
+                        candidate = aCand,
+                        defaultUserAgent = defaultUserAgent,
+                        destFile = audioTmp
+                    ) { written, total ->
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotifTime >= 350L || (total > 0L && written >= total)) {
+                            lastNotifTime = now
+                            val rawPct = computePercent(written, total)
+                            val scaledPct = if (rawPct >= 0) 75 + ((rawPct * 17) / 100).coerceIn(0, 17) else 76
+                            showProgressNotification(
+                                appContext, notifManager, notifId, safeTitle, scaledPct, total, written,
+                                "Audio $scaledPct%"
+                            )
+                        }
+                    }
+                    audioSaved = true
+                } catch (e: Exception) {
+                    audioErr = e
+                    if (audioTmp.exists()) audioTmp.delete()
+                    if (triedAudioUrls.size == 1 && videoCandidate.videoId.isNotBlank()) {
+                        val excl = excludedClients + setOfNotNull(aCand.clientName.takeIf { it.isNotBlank() })
+                        val fresh = InnertubeClientResolver.fetchAllFormats(
+                            videoId = videoCandidate.videoId,
+                            excludedClients = excl,
+                            stopOnFirstRichSuccess = false
+                        )
+                        fresh.audioOptions
+                            .filter { VideoDownloadHelper.isMp4AacAudio(it.mimeType) && it.url !in triedAudioUrls }
+                            .forEach { audioCandidates.addLast(it) }
+                    }
+                }
+            }
+            if (!audioSaved) {
+                throw audioErr ?: IOException("Failed to download paired audio track")
+            }
+
+            // 3. Mux video + audio losslessly into universal MP4 (92% - 99%)
+            showProgressNotification(appContext, notifManager, notifId, safeTitle, 92, 0L, 0L, "Merging HD video…")
+            Mp4AudioVideoMuxer.mux(videoTmp, audioTmp, muxedTmp) { muxPct ->
+                val scaled = 92 + ((muxPct * 7) / 100).coerceIn(0, 7)
+                showProgressNotification(appContext, notifManager, notifId, safeTitle, scaled, 0L, 0L, "Merging HD video… $muxPct%")
+            }
+
+            // 4. Write final muxed MP4 into Gallery (Movies/TubeShield)
+            val finalSize = muxedTmp.length()
+            val savedUri = copyFileToMediaStore(
+                appContext = appContext,
+                sourceFile = muxedTmp,
+                fileName = fileName,
+                mimeType = "video/mp4",
+                isAudio = false
+            )
+
+            showCompletedNotification(
+                appContext, notifManager, notifId, safeTitle, savedUri, "video/mp4", finalSize, isAudio = false
+            )
+            AttemptOutcome.Ok(DownloadResult.Success(savedUri, fileName, finalSize, isAudio = false))
+        } catch (e: Exception) {
+            AttemptOutcome.Fail(e)
+        } finally {
+            safeDelete(videoTmp)
+            safeDelete(audioTmp)
+            safeDelete(muxedTmp)
+        }
+    }
+
+    private suspend fun tryDownloadSingleStreamToMediaStore(
         appContext: Context,
         notifManager: NotificationManager,
         notifId: Int,
         candidate: VideoFormatOption,
         safeTitle: String,
         defaultUserAgent: String
-    ): Any {
+    ): AttemptOutcome {
+        val isAudio = candidate.isAudioOnly
         val fileName = VideoDownloadHelper.sanitizeFileName(
             rawTitle = safeTitle,
             qualityLabel = candidate.qualityLabel,
@@ -131,8 +311,8 @@ object GalleryDownloader {
         )
 
         val ua = candidate.customUserAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent
-        val origin = candidate.origin ?: "https://m.youtube.com"
-        val referer = candidate.referer ?: "https://m.youtube.com/"
+        val origin = candidate.origin?.takeIf { it.isNotBlank() }
+        val referer = candidate.referer?.takeIf { it.isNotBlank() }
         val cookieHeader = if (candidate.includeCookies) buildYouTubeCookieHeader(candidate.url) else ""
 
         var mediaStoreUri: Uri? = null
@@ -140,30 +320,25 @@ object GalleryDownloader {
         var outputStream: OutputStream? = null
         var probeConn: HttpURLConnection? = null
 
-        try {
-            // Probe first chunk with Range header (fixes HTTP 403 & lets us validate content before creating MediaStore row).
-            val firstEnd = CHUNK_SIZE_BYTES - 1L
-            probeConn = openFollowingRedirects(
-                startUrl = candidate.url,
+        return try {
+            val probe = openFirstProbeWithFallback(
+                url = candidate.url,
                 userAgent = ua,
                 origin = origin,
                 referer = referer,
                 cookieHeader = cookieHeader,
-                rangeStart = 0L,
-                rangeEnd = firstEnd
+                isAudio = isAudio
             )
+            probeConn = probe.conn
 
-            val firstCode = probeConn.responseCode
-            if (firstCode != HttpURLConnection.HTTP_OK && firstCode != HttpURLConnection.HTTP_PARTIAL) {
-                throw HttpStatusException(firstCode, "Server returned HTTP $firstCode")
-            }
-
+            val firstCode = probe.code
             val contentTypeHeader = probeConn.contentType?.substringBefore(';')?.trim().orEmpty()
             if (contentTypeHeader.startsWith("text/", ignoreCase = true)) {
-                throw HttpStatusException(403, "Stream returned non-video response ($contentTypeHeader)")
+                throw HttpStatusException(403, "Stream returned non-media response ($contentTypeHeader)")
             }
 
-            val mimeType = if (contentTypeHeader.startsWith("video/", ignoreCase = true)) {
+            val expectedPrefix = if (isAudio) "audio/" else "video/"
+            val mimeType = if (contentTypeHeader.startsWith(expectedPrefix, ignoreCase = true)) {
                 contentTypeHeader
             } else {
                 candidate.cleanMimeType
@@ -178,44 +353,22 @@ object GalleryDownloader {
                 candidate.contentLengthBytes > 0L -> candidate.contentLengthBytes
                 else -> -1L
             }
-            val serverSupportsRange = (firstCode == HttpURLConnection.HTTP_PARTIAL)
+            val serverSupportsRange = (firstCode == HttpURLConnection.HTTP_PARTIAL) && probe.usedRange
 
             if (totalBytes in 1..4095L) {
-                throw HttpStatusException(403, "Stream did not return a valid video file")
+                throw HttpStatusException(403, "Stream did not return a valid media file")
             }
 
-            // Create Gallery destination only after the stream is verified!
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Video.Media.MIME_TYPE, mimeType)
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/TubeShield")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
-                }
-                val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val insertedUri = appContext.contentResolver.insert(collection, values)
-                    ?: throw IOException("Unable to create Gallery entry")
-                mediaStoreUri = insertedUri
-                outputStream = appContext.contentResolver.openOutputStream(insertedUri)
-                    ?: throw IOException("Unable to open output stream")
-            } else {
-                @Suppress("DEPRECATION")
-                val moviesDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                    "TubeShield"
-                )
-                if (!moviesDir.exists()) moviesDir.mkdirs()
-                val targetFile = uniqueLegacyFile(moviesDir, fileName)
-                legacyFile = targetFile
-                outputStream = FileOutputStream(targetFile)
-            }
+            val dest = createMediaStoreDestination(appContext, fileName, mimeType, isAudio)
+            mediaStoreUri = dest.mediaStoreUri
+            legacyFile = dest.legacyFile
+            outputStream = dest.outputStream
 
             val buffer = ByteArray(BUFFER_SIZE)
             var bytesWritten = 0L
             var lastNotifTime = 0L
 
             outputStream.use { outStream ->
-                // Write the already-opened first response
                 val firstConn = probeConn ?: throw IOException("Connection lost before reading stream")
                 bytesWritten += copyStreamWithProgress(
                     conn = firstConn,
@@ -224,7 +377,7 @@ object GalleryDownloader {
                     startWritten = bytesWritten,
                     totalBytes = totalBytes
                 ) { written, now ->
-                    if (now - lastNotifTime >= 400L) {
+                    if (now - lastNotifTime >= 350L) {
                         lastNotifTime = now
                         val percent = computePercent(written, totalBytes)
                         showProgressNotification(appContext, notifManager, notifId, safeTitle, percent, totalBytes, written)
@@ -233,7 +386,6 @@ object GalleryDownloader {
                 firstConn.disconnect()
                 probeConn = null
 
-                // Fetch remaining chunks if server honored Range (HTTP 206) and more bytes remain.
                 if (serverSupportsRange && (totalBytes <= 0L || bytesWritten < totalBytes)) {
                     while (totalBytes <= 0L || bytesWritten < totalBytes) {
                         val start = bytesWritten
@@ -256,7 +408,7 @@ object GalleryDownloader {
                             baseWritten = bytesWritten,
                             totalBytes = totalBytes
                         ) { written, now ->
-                            if (now - lastNotifTime >= 400L) {
+                            if (now - lastNotifTime >= 350L) {
                                 lastNotifTime = now
                                 val percent = computePercent(written, totalBytes)
                                 showProgressNotification(appContext, notifManager, notifId, safeTitle, percent, totalBytes, written)
@@ -274,30 +426,9 @@ object GalleryDownloader {
                 throw IOException("Downloaded file is empty or incomplete")
             }
 
-            val resultUri: Uri?
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mediaStoreUri != null) {
-                val completeValues = ContentValues().apply {
-                    put(MediaStore.Video.Media.IS_PENDING, 0)
-                }
-                appContext.contentResolver.update(mediaStoreUri, completeValues, null, null)
-                resultUri = mediaStoreUri
-            } else {
-                val file = legacyFile
-                if (file != null) {
-                    MediaScannerConnection.scanFile(
-                        appContext,
-                        arrayOf(file.absolutePath),
-                        arrayOf(mimeType),
-                        null
-                    )
-                    resultUri = Uri.fromFile(file)
-                } else {
-                    resultUri = null
-                }
-            }
-
-            showCompletedNotification(appContext, notifManager, notifId, safeTitle, resultUri, mimeType, bytesWritten)
-            return DownloadResult.Success(resultUri, fileName, bytesWritten)
+            val resultUri = finalizeMediaStoreDestination(appContext, mediaStoreUri, legacyFile, mimeType, isAudio)
+            showCompletedNotification(appContext, notifManager, notifId, safeTitle, resultUri, mimeType, bytesWritten, isAudio)
+            AttemptOutcome.Ok(DownloadResult.Success(resultUri, fileName, bytesWritten, isAudio))
         } catch (e: Exception) {
             try {
                 probeConn?.disconnect()
@@ -310,21 +441,277 @@ object GalleryDownloader {
                     appContext.contentResolver.delete(mediaStoreUri, null, null)
                 } catch (_: Exception) {}
             }
-            val fileToDelete = legacyFile
-            if (fileToDelete != null && fileToDelete.exists()) {
+            safeDelete(legacyFile)
+            AttemptOutcome.Fail(e)
+        }
+    }
+
+    private suspend fun downloadStreamToFile(
+        candidate: VideoFormatOption,
+        defaultUserAgent: String,
+        destFile: File,
+        onProgress: (written: Long, total: Long) -> Unit
+    ) {
+        val ua = candidate.customUserAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent
+        val origin = candidate.origin?.takeIf { it.isNotBlank() }
+        val referer = candidate.referer?.takeIf { it.isNotBlank() }
+        val cookieHeader = if (candidate.includeCookies) buildYouTubeCookieHeader(candidate.url) else ""
+
+        var probeConn: HttpURLConnection? = null
+        try {
+            val probe = openFirstProbeWithFallback(
+                url = candidate.url,
+                userAgent = ua,
+                origin = origin,
+                referer = referer,
+                cookieHeader = cookieHeader,
+                isAudio = candidate.isAudioOnly
+            )
+            probeConn = probe.conn
+
+            val contentTypeHeader = probeConn.contentType?.substringBefore(';')?.trim().orEmpty()
+            if (contentTypeHeader.startsWith("text/", ignoreCase = true)) {
+                throw HttpStatusException(403, "Stream returned non-media response ($contentTypeHeader)")
+            }
+
+            val contentRangeTotal = VideoDownloadHelper.parseContentRangeTotal(
+                probeConn.getHeaderField("Content-Range")
+            )
+            val totalBytes = when {
+                contentRangeTotal > 0L -> contentRangeTotal
+                probe.code == HttpURLConnection.HTTP_OK && probeConn.contentLengthLong > 0L -> probeConn.contentLengthLong
+                candidate.contentLengthBytes > 0L -> candidate.contentLengthBytes
+                else -> -1L
+            }
+            val serverSupportsRange = (probe.code == HttpURLConnection.HTTP_PARTIAL) && probe.usedRange
+
+            if (totalBytes in 1..4095L) {
+                throw HttpStatusException(403, "Stream did not return a valid media file")
+            }
+
+            val buffer = ByteArray(BUFFER_SIZE)
+            var bytesWritten = 0L
+
+            FileOutputStream(destFile).use { outStream ->
+                val firstConn = probeConn ?: throw IOException("Connection lost before reading stream")
+                bytesWritten += copyStreamWithProgress(
+                    conn = firstConn,
+                    outStream = outStream,
+                    buffer = buffer,
+                    startWritten = bytesWritten,
+                    totalBytes = totalBytes
+                ) { written, _ ->
+                    onProgress(written, totalBytes)
+                }
+                firstConn.disconnect()
+                probeConn = null
+
+                if (serverSupportsRange && (totalBytes <= 0L || bytesWritten < totalBytes)) {
+                    while (totalBytes <= 0L || bytesWritten < totalBytes) {
+                        val start = bytesWritten
+                        val end = if (totalBytes > 0L) {
+                            minOf(start + CHUNK_SIZE_BYTES - 1L, totalBytes - 1L)
+                        } else {
+                            start + CHUNK_SIZE_BYTES - 1L
+                        }
+
+                        val chunkBytes = downloadChunkWithRetry(
+                            candidateUrl = candidate.url,
+                            ua = ua,
+                            origin = origin,
+                            referer = referer,
+                            cookieHeader = cookieHeader,
+                            start = start,
+                            end = end,
+                            outStream = outStream,
+                            buffer = buffer,
+                            baseWritten = bytesWritten,
+                            totalBytes = totalBytes
+                        ) { written, _ ->
+                            onProgress(written, totalBytes)
+                        }
+                        if (chunkBytes <= 0L) break
+                        bytesWritten += chunkBytes
+                    }
+                }
+                outStream.flush()
+            }
+
+            if (bytesWritten < 4096L) {
+                throw IOException("Downloaded track is empty or incomplete")
+            }
+            onProgress(bytesWritten, if (totalBytes > 0L) totalBytes else bytesWritten)
+        } catch (e: Exception) {
+            try {
+                probeConn?.disconnect()
+            } catch (_: Exception) {}
+            safeDelete(destFile)
+            throw e
+        }
+    }
+
+    private data class ProbeResponse(
+        val conn: HttpURLConnection,
+        val code: Int,
+        val usedRange: Boolean
+    )
+
+    private fun openFirstProbeWithFallback(
+        url: String,
+        userAgent: String,
+        origin: String?,
+        referer: String?,
+        cookieHeader: String,
+        isAudio: Boolean
+    ): ProbeResponse {
+        val rangeConn = openFollowingRedirects(
+            startUrl = url,
+            userAgent = userAgent,
+            origin = origin,
+            referer = referer,
+            cookieHeader = cookieHeader,
+            rangeStart = 0L,
+            rangeEnd = CHUNK_SIZE_BYTES - 1L
+        )
+        val rangeCode = rangeConn.responseCode
+        if (rangeCode == HttpURLConnection.HTTP_OK || rangeCode == HttpURLConnection.HTTP_PARTIAL) {
+            return ProbeResponse(rangeConn, rangeCode, usedRange = true)
+        }
+        rangeConn.disconnect()
+
+        // Some YouTube CDN edges reject Range header on certain clients; retry once with plain GET.
+        if (rangeCode == 403 || rangeCode == 416 || isAudio) {
+            val plainConn = openFollowingRedirects(
+                startUrl = url,
+                userAgent = userAgent,
+                origin = origin,
+                referer = referer,
+                cookieHeader = cookieHeader,
+                rangeStart = null,
+                rangeEnd = null
+            )
+            val plainCode = plainConn.responseCode
+            if (plainCode == HttpURLConnection.HTTP_OK || plainCode == HttpURLConnection.HTTP_PARTIAL) {
+                return ProbeResponse(plainConn, plainCode, usedRange = false)
+            }
+            plainConn.disconnect()
+            throw HttpStatusException(plainCode, "Server returned HTTP $plainCode")
+        }
+
+        throw HttpStatusException(rangeCode, "Server returned HTTP $rangeCode")
+    }
+
+    private data class MediaStoreDestination(
+        val mediaStoreUri: Uri?,
+        val legacyFile: File?,
+        val outputStream: OutputStream
+    )
+
+    private fun createMediaStoreDestination(
+        appContext: Context,
+        fileName: String,
+        mimeType: String,
+        isAudio: Boolean
+    ): MediaStoreDestination {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                if (isAudio) {
+                    put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/TubeShield")
+                    put(MediaStore.Audio.Media.IS_PENDING, 1)
+                } else {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Video.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/TubeShield")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+            }
+            val collection = if (isAudio) {
+                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            val insertedUri = appContext.contentResolver.insert(collection, values)
+                ?: throw IOException(if (isAudio) "Unable to create Music entry" else "Unable to create Gallery entry")
+            val out = appContext.contentResolver.openOutputStream(insertedUri)
+                ?: throw IOException("Unable to open output stream")
+            MediaStoreDestination(insertedUri, null, out)
+        } else {
+            @Suppress("DEPRECATION")
+            val baseDir = Environment.getExternalStoragePublicDirectory(
+                if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
+            )
+            val targetDir = File(baseDir, "TubeShield")
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val targetFile = uniqueLegacyFile(targetDir, fileName)
+            MediaStoreDestination(null, targetFile, FileOutputStream(targetFile))
+        }
+    }
+
+    private fun finalizeMediaStoreDestination(
+        appContext: Context,
+        mediaStoreUri: Uri?,
+        legacyFile: File?,
+        mimeType: String,
+        isAudio: Boolean
+    ): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mediaStoreUri != null) {
+            val completeValues = ContentValues().apply {
+                put(if (isAudio) MediaStore.Audio.Media.IS_PENDING else MediaStore.Video.Media.IS_PENDING, 0)
+            }
+            appContext.contentResolver.update(mediaStoreUri, completeValues, null, null)
+            mediaStoreUri
+        } else if (legacyFile != null) {
+            MediaScannerConnection.scanFile(
+                appContext,
+                arrayOf(legacyFile.absolutePath),
+                arrayOf(mimeType),
+                null
+            )
+            Uri.fromFile(legacyFile)
+        } else {
+            null
+        }
+    }
+
+    private fun copyFileToMediaStore(
+        appContext: Context,
+        sourceFile: File,
+        fileName: String,
+        mimeType: String,
+        isAudio: Boolean
+    ): Uri? {
+        val dest = createMediaStoreDestination(appContext, fileName, mimeType, isAudio)
+        try {
+            val buf = ByteArray(BUFFER_SIZE)
+            FileInputStream(sourceFile).use { input ->
+                dest.outputStream.use { output ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        output.write(buf, 0, read)
+                    }
+                    output.flush()
+                }
+            }
+            return finalizeMediaStoreDestination(appContext, dest.mediaStoreUri, dest.legacyFile, mimeType, isAudio)
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && dest.mediaStoreUri != null) {
                 try {
-                    fileToDelete.delete()
+                    appContext.contentResolver.delete(dest.mediaStoreUri, null, null)
                 } catch (_: Exception) {}
             }
-            return _InternalFailure(e)
+            safeDelete(dest.legacyFile)
+            throw e
         }
     }
 
     private suspend fun downloadChunkWithRetry(
         candidateUrl: String,
         ua: String,
-        origin: String,
-        referer: String,
+        origin: String?,
+        referer: String?,
         cookieHeader: String,
         start: Long,
         end: Long,
@@ -350,7 +737,6 @@ object GalleryDownloader {
                 )
                 val code = conn.responseCode
                 if (code == 416) {
-                    // Range Not Satisfiable => reached EOF
                     return 0L
                 }
                 if (code != HttpURLConnection.HTTP_PARTIAL && code != HttpURLConnection.HTTP_OK) {
@@ -393,7 +779,6 @@ object GalleryDownloader {
                 onProgress(startWritten + chunkWritten, System.currentTimeMillis())
             }
         }
-        // Check sanity only against totalBytes when known (not strict in case of chunk EOF)
         if (totalBytes > 0L) {
             onProgress(startWritten + chunkWritten, System.currentTimeMillis())
         }
@@ -403,11 +788,11 @@ object GalleryDownloader {
     private fun openFollowingRedirects(
         startUrl: String,
         userAgent: String,
-        origin: String,
-        referer: String,
+        origin: String?,
+        referer: String?,
         cookieHeader: String,
-        rangeStart: Long,
-        rangeEnd: Long
+        rangeStart: Long?,
+        rangeEnd: Long?
     ): HttpURLConnection {
         var currentUrl = startUrl
         var redirects = 0
@@ -421,9 +806,16 @@ object GalleryDownloader {
                 setRequestProperty("User-Agent", userAgent)
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("Accept-Encoding", "identity")
-                setRequestProperty("Origin", origin)
-                setRequestProperty("Referer", referer)
-                setRequestProperty("Range", "bytes=$rangeStart-$rangeEnd")
+                // Only attach Origin/Referer for browser-originated URLs; native clients fail with 403 otherwise.
+                if (!origin.isNullOrBlank()) {
+                    setRequestProperty("Origin", origin)
+                }
+                if (!referer.isNullOrBlank()) {
+                    setRequestProperty("Referer", referer)
+                }
+                if (rangeStart != null && rangeEnd != null) {
+                    setRequestProperty("Range", "bytes=$rangeStart-$rangeEnd")
+                }
                 if (cookieHeader.isNotBlank()) {
                     setRequestProperty("Cookie", cookieHeader)
                 }
@@ -469,19 +861,35 @@ object GalleryDownloader {
         return cookieMap.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
-    private fun prioritizeFallbackFormats(
+    internal fun prioritizeFallbackFormats(
         candidates: List<VideoFormatOption>,
         requested: VideoFormatOption
     ): List<VideoFormatOption> {
-        val targetRank = VideoDownloadHelper.parseResolutionRank(requested.qualityLabel)
-        return candidates.sortedWith(
-            compareByDescending<VideoFormatOption> { requested.itag != 0 && it.itag == requested.itag }
-                .thenBy { f ->
-                    val rank = VideoDownloadHelper.parseResolutionRank(f.qualityLabel)
-                    if (targetRank > 0 && rank > 0) abs(rank - targetRank) else Int.MAX_VALUE
-                }
-                .thenByDescending { VideoDownloadHelper.parseResolutionRank(it.qualityLabel) }
-        )
+        if (requested.isAudioOnly) {
+            val targetKbps = requested.audioKbps
+            return candidates
+                .filter { it.isAudioOnly }
+                .sortedWith(
+                    compareByDescending<VideoFormatOption> { requested.itag != 0 && it.itag == requested.itag }
+                        .thenBy { f ->
+                            if (targetKbps > 0 && f.audioKbps > 0) abs(f.audioKbps - targetKbps) else Int.MAX_VALUE
+                        }
+                        .thenByDescending { it.audioKbps }
+                )
+        }
+
+        val targetHeight = requested.effectiveHeight
+        return candidates
+            .filter { !it.isAudioOnly }
+            .sortedWith(
+                compareByDescending<VideoFormatOption> { requested.itag != 0 && it.itag == requested.itag }
+                    .thenBy { f ->
+                        val h = f.effectiveHeight
+                        if (targetHeight > 0 && h > 0) abs(h - targetHeight) else Int.MAX_VALUE
+                    }
+                    .thenByDescending { f -> if (!f.isAdaptiveVideoOnly) 1 else 0 }
+                    .thenByDescending { it.effectiveHeight }
+            )
     }
 
     private fun computePercent(written: Long, total: Long): Int {
@@ -504,6 +912,27 @@ object GalleryDownloader {
             index++
         }
         return candidate
+    }
+
+    private fun cleanupStaleTempFiles(appContext: Context) {
+        try {
+            val dir = File(appContext.cacheDir, TEMP_DIR_NAME)
+            if (!dir.exists()) return
+            val cutoff = System.currentTimeMillis() - STALE_TEMP_MS
+            dir.listFiles()?.forEach { file ->
+                if (file.lastModified() < cutoff) {
+                    safeDelete(file)
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun safeDelete(file: File?) {
+        if (file != null && file.exists()) {
+            try {
+                file.delete()
+            } catch (_: Exception) {}
+        }
     }
 
     private fun ensureNotificationChannel(context: Context, nm: NotificationManager) {
@@ -529,14 +958,17 @@ object GalleryDownloader {
         title: String,
         percent: Int,
         totalBytes: Long,
-        writtenBytes: Long
+        writtenBytes: Long,
+        stageText: String? = null
     ) {
-        val text = if (totalBytes > 0L && percent >= 0) {
-            "$percent% · ${VideoDownloadHelper.formatBytes(writtenBytes)} / ${VideoDownloadHelper.formatBytes(totalBytes)}"
-        } else if (writtenBytes > 0L) {
-            VideoDownloadHelper.formatBytes(writtenBytes)
-        } else {
-            context.getString(R.string.download_started)
+        val text = when {
+            !stageText.isNullOrBlank() && totalBytes > 0L && writtenBytes > 0L ->
+                "$stageText · ${VideoDownloadHelper.formatBytes(writtenBytes)} / ${VideoDownloadHelper.formatBytes(totalBytes)}"
+            !stageText.isNullOrBlank() -> stageText
+            totalBytes > 0L && percent >= 0 ->
+                "$percent% · ${VideoDownloadHelper.formatBytes(writtenBytes)} / ${VideoDownloadHelper.formatBytes(totalBytes)}"
+            writtenBytes > 0L -> VideoDownloadHelper.formatBytes(writtenBytes)
+            else -> context.getString(R.string.download_started)
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -559,12 +991,14 @@ object GalleryDownloader {
         title: String,
         uri: Uri?,
         mimeType: String,
-        bytesWritten: Long
+        bytesWritten: Long,
+        isAudio: Boolean
     ) {
+        val where = if (isAudio) "Saved to Music" else "Saved to Gallery"
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(title)
-            .setContentText("Saved to Gallery · ${VideoDownloadHelper.formatBytes(bytesWritten)}")
+            .setContentText("$where · ${VideoDownloadHelper.formatBytes(bytesWritten)}")
             .setAutoCancel(true)
             .setOngoing(false)
             .setProgress(0, 0, false)

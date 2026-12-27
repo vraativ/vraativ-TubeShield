@@ -520,32 +520,42 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
                 val title = info.optString("title", currentVideoTitle).trim().ifBlank { "YouTube Video" }
                 val pageUrl = info.optString("pageUrl", binding.webView.url ?: HOME_URL)
                 val formatsJson = info.optJSONArray("formats")?.toString()
-                val webFormats = VideoDownloadHelper.parseFormatsJson(formatsJson, videoId)
+                val rawWebFormats = VideoDownloadHelper.parseFormatsJson(formatsJson, videoId)
+                val webResolved = VideoDownloadHelper.buildResolvedFormats(
+                    progressiveVideos = rawWebFormats.filter { !it.isAudioOnly && !it.isAdaptiveVideoOnly },
+                    adaptiveVideos = rawWebFormats.filter { !it.isAudioOnly && it.isAdaptiveVideoOnly },
+                    adaptiveAudios = rawWebFormats.filter { it.isAudioOnly }
+                )
+                val webFallback = if (!webResolved.isEmpty) {
+                    webResolved.allOptions
+                } else {
+                    rawWebFormats.filter { !it.isAdaptiveVideoOnly }
+                }
 
-                if (videoId.isBlank() && webFormats.isEmpty()) {
+                if (videoId.isBlank() && webFallback.isEmpty()) {
                     Toast.makeText(this, R.string.download_open_video_first, Toast.LENGTH_SHORT).show()
                     return@evaluateJavascript
                 }
 
                 if (videoId.isBlank()) {
-                    showQualityPickerDialog(title, webFormats, pageUrl)
+                    showQualityPickerDialog(title, webFallback, pageUrl)
                     return@evaluateJavascript
                 }
 
                 binding.btnDownload.isEnabled = false
-                Toast.makeText(this, "Finding download options…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Finding Video & Audio qualities…", Toast.LENGTH_SHORT).show()
                 lifecycleScope.launch {
-                    val innertubeFormats = InnertubeClientResolver.fetchProgressiveFormats(
+                    val resolved = InnertubeClientResolver.fetchAllFormats(
                         videoId = videoId,
-                        stopOnFirstSuccess = true
+                        stopOnFirstRichSuccess = true
                     )
                     binding.btnDownload.isEnabled = true
                     if (isFinishing || isDestroyed) return@launch
 
-                    val chosen = if (innertubeFormats.isNotEmpty()) {
-                        innertubeFormats
-                    } else {
-                        webFormats
+                    val chosen = when {
+                        !resolved.isEmpty -> resolved.allOptions
+                        webFallback.isNotEmpty() -> webFallback
+                        else -> emptyList()
                     }
 
                     if (chosen.isEmpty()) {
@@ -563,11 +573,19 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         formats: List<VideoFormatOption>,
         pageUrl: String
     ) {
-        val labels = formats.map { it.displayLabel }.toTypedArray()
+        // Order Videos best-first, then Audio-only best-first so the picker is easy to scan.
+        val ordered = formats.filter { !it.isAudioOnly } + formats.filter { it.isAudioOnly }
+        val labels = ordered.map { it.displayLabel }.toTypedArray()
+        val hasAudio = ordered.any { it.isAudioOnly }
+        val dialogTitle = if (hasAudio) {
+            getString(R.string.download_picker_title)
+        } else {
+            getString(R.string.download_video)
+        }
         MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.download_video)
+            .setTitle(dialogTitle)
             .setItems(labels) { _, which ->
-                val selected = formats.getOrNull(which) ?: return@setItems
+                val selected = ordered.getOrNull(which) ?: return@setItems
                 requestStorageAndDownload(selected, title)
             }
             .setNeutralButton(R.string.download_share_link) { _, _ ->
@@ -621,12 +639,18 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
     }
 
     private fun executeGalleryDownload(format: VideoFormatOption, title: String) {
-        Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show()
+        val startMsg = if (format.isAudioOnly) {
+            getString(R.string.download_started_audio)
+        } else {
+            getString(R.string.download_started)
+        }
+        Toast.makeText(this, startMsg, Toast.LENGTH_SHORT).show()
         val ua = binding.webView.settings.userAgentString ?: "Mozilla/5.0"
         lifecycleScope.launch {
             when (val result = GalleryDownloader.downloadToGallery(this@MainActivity, format, title, ua)) {
                 is DownloadResult.Success -> {
-                    Toast.makeText(this@MainActivity, R.string.download_saved, Toast.LENGTH_LONG).show()
+                    val savedRes = if (result.isAudio) R.string.download_saved_audio else R.string.download_saved
+                    Toast.makeText(this@MainActivity, savedRes, Toast.LENGTH_LONG).show()
                 }
                 is DownloadResult.Failure -> {
                     Toast.makeText(
