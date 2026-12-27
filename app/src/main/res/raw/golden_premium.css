@@ -49,6 +49,39 @@ html[data-ts-gold="true"] ytm-home-logo svg g path:first-child {
     fill: #f5c542 !important;
 }
 
+/* Display "YouTube Gold" branding in the mobile top header when Golden theme is active */
+html[data-ts-gold="true"] ytm-mobile-topbar-renderer .mobile-topbar-header-endpoint,
+html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo {
+    display: inline-flex !important;
+    align-items: center !important;
+    overflow: visible !important;
+    white-space: nowrap !important;
+    max-width: none !important;
+    width: auto !important;
+}
+
+html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo::after {
+    content: "Gold";
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1.5px 6px;
+    border-radius: 5px;
+    background: linear-gradient(135deg, #fff3c4 0%, #f5c542 52%, #c98a12 100%);
+    color: #161005;
+    font-family: "Roboto Condensed", "Roboto", -apple-system, sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    box-shadow: 0 1px 6px rgba(245, 197, 66, 0.35);
+    vertical-align: middle;
+    pointer-events: none;
+}
+
+html[data-ts-gold="true"] ytm-mobile-topbar-renderer[data-mode="searching"] ytm-home-logo::after {
+    display: none !important;
+}
+
 /* Search bar gold capsule */
 html[data-ts-gold="true"] ytm-searchbox,
 html[data-ts-gold="true"] .searchbox-form,
