@@ -165,6 +165,19 @@ class MainActivity :
     private val splashDismissRunnable = Runnable {
         dismissSplashOverlay()
     }
+    private var dataMeterBaselineBytes: Long = -1L
+    private var dataMeterPrevBytes: Long = -1L
+    private var dataMeterPrevSampleMs: Long = 0L
+    private var dataMeterSmoothedBps: Double = 0.0
+    private var dataMeterUserDragged: Boolean = false
+    private var dataMeterLastTotalBytes: Long = 0L
+    private val dataMeterRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed || isInBackground || !currentSettings.showDataMetersEnabled) return
+            sampleAndRenderDataMeters()
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -311,6 +324,7 @@ class MainActivity :
         }
         applyWebViewImageBlocking()
         updateDataSaverPillUi()
+        setupDataMeters()
         updateWebViewKeepAlive()
 
         if (currentSettings.backgroundAudioEnabled) {
@@ -494,11 +508,13 @@ class MainActivity :
             binding.ivShieldIcon,
             currentSettings.masterEnabled && currentSettings.animationsEnabled
         )
+        updateDataMetersUi()
     }
 
     override fun onPause() {
         MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
         stopAllMusicAnimations()
+        mainHandler.removeCallbacks(dataMeterRunnable)
         isInBackground = true
         prefsManager.flushPendingStats()
         flushDataSavedBuffer()
@@ -531,6 +547,7 @@ class MainActivity :
     override fun onDestroy() {
         MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
         stopAllMusicAnimations()
+        mainHandler.removeCallbacks(dataMeterRunnable)
         pendingAudioPermissionRequest?.deny()
         pendingAudioPermissionRequest = null
         sponsorFetchJob?.cancel()
@@ -674,6 +691,7 @@ class MainActivity :
             null
         )
         updateGoldenStarsUi()
+        updateDataMetersUi()
         ViewCompat.requestApplyInsets(binding.rootContainer)
     }
 
@@ -691,6 +709,161 @@ class MainActivity :
             active = shouldShowGoldenStars(),
             isLightMode = !currentSettings.darkModeEnabled && !currentSettings.goldenThemeEnabled
         )
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun setupDataMeters() {
+        binding.gaugeDataTotal.configure(label = "DATA", speedMode = false)
+        binding.gaugeDataSpeed.configure(label = "SPEED", speedMode = true)
+        binding.gaugeDataTotal.applyTheme(
+            goldTheme = currentSettings.goldenThemeEnabled,
+            isDark = currentSettings.darkModeEnabled
+        )
+        binding.gaugeDataSpeed.applyTheme(
+            goldTheme = currentSettings.goldenThemeEnabled,
+            isDark = currentSettings.darkModeEnabled
+        )
+
+        val initialBytes = readUidTotalBytes()
+        if (initialBytes >= 0L) {
+            dataMeterBaselineBytes = initialBytes
+            dataMeterPrevBytes = initialBytes
+        }
+        dataMeterPrevSampleMs = android.os.SystemClock.elapsedRealtime()
+
+        // Smooth touch-drag so the user can park the compact speedometers anywhere on screen.
+        var startRawX = 0f
+        var startRawY = 0f
+        var startTx = 0f
+        var startTy = 0f
+        var moved = false
+        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+
+        binding.dataMetersOverlay.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startRawX = event.rawX
+                    startRawY = event.rawY
+                    startTx = v.translationX
+                    startTy = v.translationY
+                    moved = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - startRawX
+                    val dy = event.rawY - startRawY
+                    if (!moved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                        moved = true
+                        dataMeterUserDragged = true
+                    }
+                    if (moved) {
+                        val parent = binding.rootContainer
+                        val maxTx = (parent.width - v.right).toFloat()
+                        val minTx = (-v.left).toFloat()
+                        val maxTy = (parent.height - v.bottom).toFloat()
+                        val minTy = (-v.top).toFloat()
+                        v.translationX = (startTx + dx).coerceIn(minTx, maxTx)
+                        v.translationY = (startTy + dy).coerceIn(minTy, maxTy)
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        val totalTxt = formatHumanBytes(dataMeterLastTotalBytes)
+                        val speedTxt = "${formatHumanBytes(dataMeterSmoothedBps.toLong())}/s"
+                        Toast.makeText(
+                            this,
+                            getString(R.string.data_meters_toast, totalTxt, speedTxt),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        updateDataMetersUi()
+    }
+
+    private fun readUidTotalBytes(): Long {
+        return try {
+            val uid = android.os.Process.myUid()
+            val rx = android.net.TrafficStats.getUidRxBytes(uid)
+            val tx = android.net.TrafficStats.getUidTxBytes(uid)
+            if (rx < 0L || tx < 0L) -1L else (rx + tx)
+        } catch (_: Exception) {
+            -1L
+        }
+    }
+
+    private fun updateDataMetersUi() {
+        val show = currentSettings.showDataMetersEnabled && customView == null && !shortsFullscreenActive
+        binding.dataMetersOverlay.visibility = if (show) View.VISIBLE else View.GONE
+        mainHandler.removeCallbacks(dataMeterRunnable)
+        if (show && !isInBackground && !isFinishing && !isDestroyed) {
+            sampleAndRenderDataMeters()
+            mainHandler.postDelayed(dataMeterRunnable, 1000L)
+        }
+    }
+
+    private fun sampleAndRenderDataMeters() {
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val nowBytes = readUidTotalBytes()
+        if (nowBytes >= 0L) {
+            if (dataMeterBaselineBytes < 0L) {
+                dataMeterBaselineBytes = nowBytes
+                dataMeterPrevBytes = nowBytes
+                dataMeterPrevSampleMs = nowMs
+            }
+            val totalUsed = (nowBytes - dataMeterBaselineBytes).coerceAtLeast(0L)
+            dataMeterLastTotalBytes = totalUsed
+
+            val dtSec = ((nowMs - dataMeterPrevSampleMs) / 1000.0).coerceAtLeast(0.25)
+            val deltaBytes = (nowBytes - dataMeterPrevBytes).coerceAtLeast(0L)
+            val instantBps = deltaBytes / dtSec
+            dataMeterSmoothedBps = if (instantBps <= 10.0 && dataMeterSmoothedBps < 200.0) {
+                0.0
+            } else {
+                dataMeterSmoothedBps * 0.45 + instantBps * 0.55
+            }
+            dataMeterPrevBytes = nowBytes
+            dataMeterPrevSampleMs = nowMs
+
+            // Log-scaled arcs so both light Audio-Only (48k) and heavy HD video move smoothly
+            val mbUsed = totalUsed / (1024.0 * 1024.0)
+            val totalProgress = (kotlin.math.log10(1.0 + mbUsed) / kotlin.math.log10(1.0 + 1024.0)).toFloat()
+            val (tVal, tUnit) = formatCompactData(totalUsed)
+            binding.gaugeDataTotal.setReading(totalProgress, tVal, tUnit)
+
+            val kbpsSpeed = dataMeterSmoothedBps / 1024.0
+            val speedProgress = (kotlin.math.log10(1.0 + kbpsSpeed) / kotlin.math.log10(1.0 + 20480.0)).toFloat()
+            val (sVal, sUnit) = formatCompactSpeed(dataMeterSmoothedBps.toLong())
+            binding.gaugeDataSpeed.setReading(speedProgress, sVal, sUnit)
+        }
+    }
+
+    private fun formatCompactData(bytes: Long): Pair<String, String> {
+        return when {
+            bytes < 1024L -> bytes.toString() to "B"
+            bytes < 1024L * 1024L -> (bytes / 1024L).toString() to "KB"
+            bytes < 100L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0)) to "MB"
+            bytes < 1024L * 1024L * 1024L -> (bytes / (1024L * 1024L)).toString() to "MB"
+            else -> String.format(java.util.Locale.US, "%.2f", bytes / (1024.0 * 1024.0 * 1024.0)) to "GB"
+        }
+    }
+
+    private fun formatCompactSpeed(bps: Long): Pair<String, String> {
+        return when {
+            bps < 1024L -> "0" to "KB/s"
+            bps < 1024L * 1024L -> (bps / 1024L).toString() to "KB/s"
+            bps < 100L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", bps / (1024.0 * 1024.0)) to "MB/s"
+            else -> (bps / (1024L * 1024L)).toString() to "MB/s"
+        }
+    }
+
+    private fun formatHumanBytes(bytes: Long): String {
+        val (v, u) = formatCompactData(bytes)
+        return "$v $u"
     }
 
     private fun openQualityPicker(isShorts: Boolean) {
@@ -1161,6 +1334,7 @@ class MainActivity :
                 binding.mainContent.visibility = View.GONE
                 binding.shortsControlsRow.visibility = View.GONE
                 updateGoldenStarsUi()
+                updateDataMetersUi()
                 window.decorView.setBackgroundColor(Color.BLACK)
                 binding.rootContainer.setBackgroundColor(Color.BLACK)
                 binding.fullscreenContainer.apply {
@@ -1349,6 +1523,17 @@ class MainActivity :
                 binding.shortsControlsRow.layoutParams = shortsLp
             }
 
+            if (!dataMeterUserDragged) {
+                val meterTop = bars.top + dpToPx(if (isShortsPage) 104 else 58)
+                val meterEnd = bars.right + dpToPx(8)
+                val meterLp = binding.dataMetersOverlay.layoutParams as? ViewGroup.MarginLayoutParams
+                if (meterLp != null && (meterLp.topMargin != meterTop || meterLp.marginEnd != meterEnd)) {
+                    meterLp.topMargin = meterTop
+                    meterLp.marginEnd = meterEnd
+                    binding.dataMetersOverlay.layoutParams = meterLp
+                }
+            }
+
             val dsBottom = maxOf(bars.bottom, ime.bottom) + dpToPx(64)
             val dsLp = binding.btnDataSaverPill.layoutParams as? ViewGroup.MarginLayoutParams
             if (dsLp != null && dsLp.bottomMargin != dsBottom) {
@@ -1439,6 +1624,7 @@ class MainActivity :
         binding.mainContent.visibility = View.VISIBLE
         updateShortsQualityPill(isShortsPage)
         updateDataSaverPillUi()
+        updateDataMetersUi()
         exitFullscreenSystemUi()
         resetWebViewportAfterFullscreen()
         ViewCompat.requestApplyInsets(binding.rootContainer)
@@ -1883,6 +2069,9 @@ class MainActivity :
         runOnUiThread {
             updateShortsQualityPill(isShorts)
             updateGoldenStarsUi()
+            if (!dataMeterUserDragged) {
+                ViewCompat.requestApplyInsets(binding.rootContainer)
+            }
         }
     }
 
@@ -2034,12 +2223,17 @@ class MainActivity :
         val goldChanged = prevSettings.goldenThemeEnabled != settings.goldenThemeEnabled
         val glassChanged = prevSettings.liquidGlassEnabled != settings.liquidGlassEnabled
         val starsChanged = prevSettings.goldenStarsEnabled != settings.goldenStarsEnabled
+        val metersChanged = prevSettings.showDataMetersEnabled != settings.showDataMetersEnabled
         val audioOnlyChanged = prevSettings.audioOnlyMode != settings.audioOnlyMode
         val bitrateChanged = prevSettings.dataSaverBitrate != settings.dataSaverBitrate
         val blockImagesChanged = prevSettings.dataSaverBlockImages != settings.dataSaverBlockImages
         val loopChanged = prevSettings.loopVideoEnabled != settings.loopVideoEnabled
         val speedChanged = prevSettings.defaultPlaybackSpeed != settings.defaultPlaybackSpeed
         currentSettings = settings
+
+        if (metersChanged) {
+            updateDataMetersUi()
+        }
 
         if (loopChanged) {
             audioOnlyPlayer.setLooping(settings.loopVideoEnabled)

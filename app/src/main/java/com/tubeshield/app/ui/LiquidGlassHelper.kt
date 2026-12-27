@@ -142,6 +142,22 @@ object LiquidGlassHelper {
             active = showGoldenStars,
             isLightMode = !isDark && !goldTheme
         )
+        binding.dataMetersOverlay.setBackgroundResource(
+            when {
+                goldTheme -> R.drawable.bg_data_meters_pill_gold
+                isDark -> R.drawable.bg_data_meters_pill_dark
+                else -> R.drawable.bg_data_meters_pill_light
+            }
+        )
+        binding.dividerDataMeters.setBackgroundColor(
+            when {
+                goldTheme -> Color.parseColor("#59F5C542")
+                isDark -> Color.parseColor("#33FFFFFF")
+                else -> Color.parseColor("#240F172A")
+            }
+        )
+        binding.gaugeDataTotal.applyTheme(goldTheme = goldTheme, isDark = isDark)
+        binding.gaugeDataSpeed.applyTheme(goldTheme = goldTheme, isDark = isDark)
     }
 
     private fun restoreAudioBarAccent(ctx: Context, binding: ActivityMainBinding) {

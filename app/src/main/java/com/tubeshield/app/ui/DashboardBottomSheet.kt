@@ -234,6 +234,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         b.switchLiquidGlass.isChecked = settings.liquidGlassEnabled
         b.switchGoldenStars.isChecked = settings.goldenStarsEnabled
         b.rowGoldenStars.alpha = if (settings.liquidGlassEnabled) 1f else 0.55f
+        b.switchDataMeters.isChecked = settings.showDataMetersEnabled
         selectedVideoQuality = ShortsQualityHelper.normalizeId(settings.preferredVideoQuality)
         b.btnSelectVideoQuality.text = "${ShortsQualityHelper.shortBadgeLabel(selectedVideoQuality)} ▾"
         selectedShortsQuality = ShortsQualityHelper.normalizeId(settings.preferredShortsQuality)
@@ -455,6 +456,13 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             }
         }
 
+        b.switchDataMeters.setOnCheckedChangeListener { v, _ ->
+            if (!updatingUi) {
+                hapticTick(v)
+                persistCurrentSettings()
+            }
+        }
+
         b.btnSelectVideoQuality.setOnClickListener { v ->
             hapticTick(v)
             val options = ShortsQualityHelper.VIDEO_PRESET_OPTIONS
@@ -624,6 +632,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             goldenThemeEnabled = b.toggleThemeMode.checkedButtonId == R.id.btnThemeGold,
             liquidGlassEnabled = b.switchLiquidGlass.isChecked,
             goldenStarsEnabled = b.switchGoldenStars.isChecked,
+            showDataMetersEnabled = b.switchDataMeters.isChecked,
             preferredVideoQuality = selectedVideoQuality,
             preferredShortsQuality = selectedShortsQuality,
             defaultPlaybackSpeed = selectedSpeed,

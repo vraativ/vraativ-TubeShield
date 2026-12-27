@@ -47,6 +47,7 @@ class PrefsManager(context: Context) {
             goldenThemeEnabled = prefs.getBoolean(KEY_GOLDEN_THEME_ENABLED, false),
             liquidGlassEnabled = prefs.getBoolean(KEY_LIQUID_GLASS_ENABLED, false),
             goldenStarsEnabled = prefs.getBoolean(KEY_GOLDEN_STARS_ENABLED, true),
+            showDataMetersEnabled = prefs.getBoolean(KEY_SHOW_DATA_METERS_ENABLED, true),
             preferredVideoQuality = prefs.getString(KEY_PREFERRED_VIDEO_QUALITY, "auto") ?: "auto",
             preferredShortsQuality = prefs.getString(KEY_PREFERRED_SHORTS_QUALITY, "auto") ?: "auto",
             defaultPlaybackSpeed = prefs.getFloat(KEY_DEFAULT_PLAYBACK_SPEED, 1.0f)
@@ -81,6 +82,7 @@ class PrefsManager(context: Context) {
             .putBoolean(KEY_GOLDEN_THEME_ENABLED, settings.goldenThemeEnabled)
             .putBoolean(KEY_LIQUID_GLASS_ENABLED, settings.liquidGlassEnabled)
             .putBoolean(KEY_GOLDEN_STARS_ENABLED, settings.goldenStarsEnabled)
+            .putBoolean(KEY_SHOW_DATA_METERS_ENABLED, settings.showDataMetersEnabled)
             .putString(KEY_PREFERRED_VIDEO_QUALITY, settings.preferredVideoQuality)
             .putString(KEY_PREFERRED_SHORTS_QUALITY, settings.preferredShortsQuality)
             .putFloat(KEY_DEFAULT_PLAYBACK_SPEED, settings.defaultPlaybackSpeed)
@@ -251,6 +253,7 @@ class PrefsManager(context: Context) {
         private const val KEY_GOLDEN_THEME_ENABLED = "golden_theme_enabled"
         private const val KEY_LIQUID_GLASS_ENABLED = "liquid_glass_enabled"
         private const val KEY_GOLDEN_STARS_ENABLED = "golden_stars_enabled"
+        private const val KEY_SHOW_DATA_METERS_ENABLED = "show_data_meters_enabled"
         private const val KEY_PREFERRED_VIDEO_QUALITY = "preferred_video_quality"
         private const val KEY_PREFERRED_SHORTS_QUALITY = "preferred_shorts_quality"
         private const val KEY_DEFAULT_PLAYBACK_SPEED = "default_playback_speed"

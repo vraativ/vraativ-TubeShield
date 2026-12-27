@@ -13,6 +13,7 @@ data class AppSettings(
     val goldenThemeEnabled: Boolean = false,
     val liquidGlassEnabled: Boolean = false,
     val goldenStarsEnabled: Boolean = true,
+    val showDataMetersEnabled: Boolean = true,
     val preferredVideoQuality: String = "auto",
     val preferredShortsQuality: String = "auto",
     val defaultPlaybackSpeed: Float = 1.0f,

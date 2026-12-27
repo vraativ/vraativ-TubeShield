@@ -709,6 +709,42 @@
         android:importantForAccessibility="no"
         android:visibility="gone" />
 
+    <!-- Compact Draggable Dual Data Speedometers Pill (Total Data + Live Speed) -->
+    <LinearLayout
+        android:id="@+id/dataMetersOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="62dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/bg_data_meters_pill_dark"
+        android:clickable="true"
+        android:elevation="16dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone">
+
+        <com.tubeshield.app.ui.SpeedometerGaugeView
+            android:id="@+id/gaugeDataTotal"
+            android:layout_width="54dp"
+            android:layout_height="50dp" />
+
+        <View
+            android:id="@+id/dividerDataMeters"
+            android:layout_width="1dp"
+            android:layout_height="34dp"
+            android:layout_marginHorizontal="3dp"
+            android:background="#33FFFFFF" />
+
+        <com.tubeshield.app.ui.SpeedometerGaugeView
+            android:id="@+id/gaugeDataSpeed"
+            android:layout_width="54dp"
+            android:layout_height="50dp" />
+    </LinearLayout>
+
     <!-- Minimal Full-Screen Launch Splash Overlay -->
     <FrameLayout
         android:id="@+id/splashOverlay"
