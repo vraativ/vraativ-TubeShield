@@ -124,6 +124,8 @@ class MainActivity :
     private var currentVideoId: String = ""
     @Volatile
     private var isShortsPage: Boolean = false
+    @Volatile
+    private var shortsFullscreenActive: Boolean = false
     private var lastBadgeCountShown: Long = -1L
     private var sponsorFetchJob: Job? = null
     private var audioResolveJob: Job? = null
@@ -474,6 +476,7 @@ class MainActivity :
             binding.btnReload,
             binding.btnHome,
             binding.btnShortsQuality,
+            binding.btnShortsFullscreen,
             binding.tvZoomPill
         ).forEach { v ->
             MotionHelper.attachPressSpring(v, animEnabled, hapticsEnabled)
@@ -510,19 +513,46 @@ class MainActivity :
         binding.btnShortsQuality.setOnClickListener {
             openQualityPicker(isShorts = true)
         }
+        binding.btnShortsFullscreen.setOnClickListener {
+            setShortsFullscreen(!shortsFullscreenActive)
+        }
         updateDownloadButtonTint()
         updateShortsQualityPill(isShortsPage)
     }
 
     private fun updateShortsQualityPill(isShorts: Boolean) {
         isShortsPage = isShorts
+        if (!isShorts && shortsFullscreenActive) {
+            setShortsFullscreen(false)
+        }
         val label = ShortsQualityHelper.shortBadgeLabel(currentSettings.preferredShortsQuality)
         binding.btnShortsQuality.text = "$label ▾"
         MotionHelper.animatePillVisibility(
-            binding.btnShortsQuality,
+            binding.shortsControlsRow,
             show = isShorts && customView == null,
             enabled = currentSettings.animationsEnabled
         )
+    }
+
+    private fun setShortsFullscreen(active: Boolean) {
+        if (shortsFullscreenActive == active) return
+        shortsFullscreenActive = active
+        if (active) {
+            binding.topBar.visibility = View.GONE
+            binding.dividerBar.visibility = View.GONE
+            binding.btnShortsFullscreen.setImageResource(R.drawable.ic_fullscreen_exit)
+            binding.btnShortsFullscreen.contentDescription = getString(R.string.shorts_exit_fullscreen)
+            enterFullscreenSystemUi()
+        } else {
+            binding.topBar.visibility = View.VISIBLE
+            binding.dividerBar.visibility = View.VISIBLE
+            binding.btnShortsFullscreen.setImageResource(R.drawable.ic_fullscreen)
+            binding.btnShortsFullscreen.contentDescription = getString(R.string.shorts_fullscreen)
+            if (customView == null) {
+                exitFullscreenSystemUi()
+            }
+        }
+        ViewCompat.requestApplyInsets(binding.rootContainer)
     }
 
     private fun openQualityPicker(isShorts: Boolean) {
@@ -986,8 +1016,11 @@ class MainActivity :
                 customView = view
                 customViewCallback = callback
 
+                if (shortsFullscreenActive) {
+                    setShortsFullscreen(false)
+                }
                 binding.mainContent.visibility = View.GONE
-                binding.btnShortsQuality.visibility = View.GONE
+                binding.shortsControlsRow.visibility = View.GONE
                 window.decorView.setBackgroundColor(Color.BLACK)
                 binding.rootContainer.setBackgroundColor(Color.BLACK)
                 binding.fullscreenContainer.apply {
@@ -1102,6 +1135,7 @@ class MainActivity :
             override fun handleOnBackPressed() {
                 when {
                     customView != null -> exitFullscreenVideo()
+                    shortsFullscreenActive -> setShortsFullscreen(false)
                     binding.webView.canGoBack() -> binding.webView.goBack()
                     else -> finish()
                 }
@@ -1145,7 +1179,11 @@ class MainActivity :
                 }
             }
 
-            val bottomPad = maxOf(bars.bottom, ime.bottom)
+            val bottomPad = if (shortsFullscreenActive) {
+                maxOf(ime.bottom, 0)
+            } else {
+                maxOf(bars.bottom, ime.bottom)
+            }
             if (binding.mainContent.paddingLeft != bars.left ||
                 binding.mainContent.paddingRight != bars.right ||
                 binding.mainContent.paddingBottom != bottomPad
@@ -1158,13 +1196,17 @@ class MainActivity :
                 )
             }
 
-            val shortsTop = bars.top + dpToPx(60)
+            val shortsTop = if (shortsFullscreenActive) {
+                maxOf(dpToPx(12), cutout.top + dpToPx(8))
+            } else {
+                bars.top + dpToPx(60)
+            }
             val shortsEnd = bars.right + dpToPx(12)
-            val shortsLp = binding.btnShortsQuality.layoutParams as? ViewGroup.MarginLayoutParams
+            val shortsLp = binding.shortsControlsRow.layoutParams as? ViewGroup.MarginLayoutParams
             if (shortsLp != null && (shortsLp.topMargin != shortsTop || shortsLp.marginEnd != shortsEnd)) {
                 shortsLp.topMargin = shortsTop
                 shortsLp.marginEnd = shortsEnd
-                binding.btnShortsQuality.layoutParams = shortsLp
+                binding.shortsControlsRow.layoutParams = shortsLp
             }
 
             val dsStart = bars.left + dpToPx(12)

@@ -72,6 +72,9 @@ object LiquidGlassHelper {
             goldTheme -> {
                 binding.btnShieldDashboard.setBackgroundResource(R.drawable.bg_gold_pill)
                 binding.btnShortsQuality.setBackgroundResource(R.drawable.bg_gold_pill)
+                binding.btnShortsQuality.setTextColor(GOLD_HIGHLIGHT)
+                binding.btnShortsFullscreen.setBackgroundResource(R.drawable.bg_gold_pill)
+                binding.btnShortsFullscreen.imageTintList = ColorStateList.valueOf(GOLD_HIGHLIGHT)
                 binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_gold_pill)
                 binding.audioOnlyBar.setBackgroundResource(R.drawable.bg_gold_card)
                 binding.tvZoomPill.setBackgroundResource(R.drawable.bg_gold_pill)
@@ -89,6 +92,9 @@ object LiquidGlassHelper {
                     if (isDark) R.drawable.bg_glass_pill_dark else R.drawable.bg_glass_pill_light
                 )
                 binding.btnShortsQuality.setBackgroundResource(R.drawable.bg_glass_float_pill)
+                binding.btnShortsQuality.setTextColor(Color.parseColor("#F4F4F5"))
+                binding.btnShortsFullscreen.setBackgroundResource(R.drawable.bg_glass_float_pill)
+                binding.btnShortsFullscreen.imageTintList = ColorStateList.valueOf(Color.parseColor("#F4F4F5"))
                 binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_glass_float_pill)
                 binding.audioOnlyBar.setBackgroundResource(
                     if (isDark) R.drawable.bg_glass_card_dark else R.drawable.bg_glass_card_light
@@ -103,6 +109,9 @@ object LiquidGlassHelper {
                 )
                 binding.btnShieldDashboard.background = pillDrawable
                 binding.btnShortsQuality.setBackgroundResource(R.drawable.bg_zoom_pill)
+                binding.btnShortsQuality.setTextColor(Color.parseColor("#F4F4F5"))
+                binding.btnShortsFullscreen.setBackgroundResource(R.drawable.bg_zoom_pill)
+                binding.btnShortsFullscreen.imageTintList = ColorStateList.valueOf(Color.parseColor("#F4F4F5"))
                 binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_zoom_pill)
                 binding.audioOnlyBar.setBackgroundResource(R.drawable.bg_card_rounded)
                 binding.tvZoomPill.setBackgroundResource(R.drawable.bg_zoom_pill)

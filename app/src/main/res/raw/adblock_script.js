@@ -822,6 +822,12 @@
         'html[data-ts-shorts="true"] ytm-reel-video-renderer {' +
         '  padding-top: 0 !important;' +
         '  margin-top: 0 !important;' +
+        '}' +
+        'html[data-ts-shorts="true"] ytm-shorts-page,' +
+        'html[data-ts-shorts="true"] ytm-reel-video-renderer,' +
+        'html[data-ts-shorts="true"] .reel-video-in-sequence {' +
+        '  height: 100vh !important;' +
+        '  height: 100dvh !important;' +
         '}';
 
     function syncShortsChromeMode(isShortsOverride) {

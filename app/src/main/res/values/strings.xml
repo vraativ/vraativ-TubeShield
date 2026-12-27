@@ -129,4 +129,6 @@
     <string name="voice_search_unavailable">Voice search is not available on this device</string>
     <string name="voice_search_no_match">Didn\'t catch that, please try again</string>
     <string name="voice_search_mic_denied">Microphone permission denied</string>
+    <string name="shorts_fullscreen">Fullscreen Short</string>
+    <string name="shorts_exit_fullscreen">Exit fullscreen</string>
 </resources>
