@@ -313,8 +313,9 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 textSize = 12f
                 setOnCheckedChangeListener { v, _ ->
                     if (!updatingUi) {
-                        hapticTick(v)
-                        MotionHelper.animateChipPop(v, prefsManager.getSettings().animationsEnabled)
+                        val s = prefsManager.getSettings()
+                        MotionHelper.tickHaptic(v, s.hapticsEnabled)
+                        MotionHelper.animateChipPop(v, s.animationsEnabled)
                         persistCurrentSettings()
                     }
                 }
