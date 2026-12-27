@@ -2130,9 +2130,49 @@
         }
     }
 
+    function installVoiceSearchHook() {
+        if (state.voiceHookInstalled) return;
+        state.voiceHookInstalled = true;
+        document.addEventListener('click', function (event) {
+            if (!window.TubeShieldBridge || typeof window.TubeShieldBridge.openVoiceSearch !== 'function') return;
+            var target = event.target;
+            if (!target || typeof target.closest !== 'function') return;
+            var btn = target.closest(
+                'button[aria-label*="voice" i], ' +
+                'button[title*="voice" i], ' +
+                'button[aria-label*="बोलकर"], ' +
+                'button[aria-label*="आवाज"], ' +
+                'ytm-searchbox button[id*="voice" i], ' +
+                '#voice-search-button, ' +
+                '.voice-search-button, ' +
+                '[role="button"][aria-label*="voice" i]'
+            );
+            if (!btn) return;
+            var label = ((btn.getAttribute && (btn.getAttribute('aria-label') || btn.getAttribute('title'))) || '').toLowerCase();
+            var cls = (typeof btn.className === 'string' ? btn.className : '').toLowerCase();
+            var id = (btn.id || '').toLowerCase();
+            if (
+                label.indexOf('voice') === -1 &&
+                label.indexOf('बोलकर') === -1 &&
+                label.indexOf('आवाज') === -1 &&
+                cls.indexOf('voice-search') === -1 &&
+                id.indexOf('voice-search') === -1
+            ) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            if (typeof event.stopImmediatePropagation === 'function') {
+                event.stopImmediatePropagation();
+            }
+            window.TubeShieldBridge.openVoiceSearch();
+        }, true);
+    }
+
     // Bootstrap
     window.__tubeShieldBooted = true;
     installNavigationHooks();
+    installVoiceSearchHook();
     if (window.__TUBESHIELD_INIT__) {
         applyConfig(window.__TUBESHIELD_INIT__);
     } else {

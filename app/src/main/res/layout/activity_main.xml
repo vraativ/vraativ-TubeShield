@@ -75,14 +75,26 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
+            <!-- Voice Search Mic Button -->
+            <ImageButton
+                android:id="@+id/btnMic"
+                android:layout_width="28dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/voice_search"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_mic"
+                app:tint="@color/text_secondary" />
+
             <!-- Watch History Button -->
             <ImageButton
                 android:id="@+id/btnHistory"
-                android:layout_width="30dp"
+                android:layout_width="28dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/watch_history_title"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_history"
                 app:tint="@color/text_secondary" />
@@ -90,11 +102,11 @@
             <!-- Download Button -->
             <ImageButton
                 android:id="@+id/btnDownload"
-                android:layout_width="30dp"
+                android:layout_width="28dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/download_video"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_download"
                 app:tint="@color/text_secondary" />
@@ -102,44 +114,44 @@
             <!-- Navigation Controls -->
             <ImageButton
                 android:id="@+id/btnBack"
-                android:layout_width="30dp"
+                android:layout_width="28dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Back"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_back"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnForward"
-                android:layout_width="30dp"
+                android:layout_width="28dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Forward"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_forward"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnReload"
-                android:layout_width="30dp"
+                android:layout_width="28dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/refresh_page"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_refresh"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnHome"
-                android:layout_width="30dp"
+                android:layout_width="28dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Home"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_home"
                 app:tint="@color/text_secondary" />

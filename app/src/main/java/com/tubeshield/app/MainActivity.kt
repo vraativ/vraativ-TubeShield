@@ -2,7 +2,9 @@ package com.tubeshield.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,17 +20,20 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.Locale
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -157,6 +162,39 @@ class MainActivity :
             } else if (!granted) {
                 Toast.makeText(this, R.string.download_storage_denied, Toast.LENGTH_LONG).show()
             }
+        }
+
+    private var pendingAudioPermissionRequest: PermissionRequest? = null
+
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val request = pendingAudioPermissionRequest
+            pendingAudioPermissionRequest = null
+            if (granted) {
+                request?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            } else {
+                request?.deny()
+                Toast.makeText(this, R.string.voice_search_mic_denied, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val voiceSearchLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isEmpty()) {
+                Toast.makeText(this, R.string.voice_search_no_match, Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+            if (customView != null) {
+                exitFullscreenVideo()
+            }
+            val searchUrl = "https://m.youtube.com/results?search_query=${Uri.encode(spoken)}"
+            binding.webView.loadUrl(searchUrl)
         }
 
     private data class PendingDownload(
@@ -379,6 +417,8 @@ class MainActivity :
     }
 
     override fun onDestroy() {
+        pendingAudioPermissionRequest?.deny()
+        pendingAudioPermissionRequest = null
         sponsorFetchJob?.cancel()
         audioResolveJob?.cancel()
         mainHandler.removeCallbacks(hideZoomPillRunnable)
@@ -427,6 +467,7 @@ class MainActivity :
         listOf(
             binding.btnShieldDashboard,
             binding.btnHistory,
+            binding.btnMic,
             binding.btnDownload,
             binding.btnBack,
             binding.btnForward,
@@ -440,6 +481,9 @@ class MainActivity :
 
         binding.btnShieldDashboard.setOnClickListener {
             openDashboard()
+        }
+        binding.btnMic.setOnClickListener {
+            launchVoiceSearch()
         }
         binding.btnHistory.setOnClickListener {
             openWatchHistory()
@@ -979,6 +1023,44 @@ class MainActivity :
             override fun onHideCustomView() {
                 exitFullscreenVideo()
             }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val origin = request.origin
+                val host = origin?.host?.lowercase(Locale.ROOT).orEmpty()
+                val isTrustedYouTube = origin?.scheme.equals("https", ignoreCase = true) &&
+                    (host == "youtube.com" || host.endsWith(".youtube.com"))
+                val wantsAudio = request.resources?.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) == true
+
+                if (!isTrustedYouTube || !wantsAudio) {
+                    request.deny()
+                    return
+                }
+
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        request.deny()
+                        return@runOnUiThread
+                    }
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        pendingAudioPermissionRequest?.deny()
+                        pendingAudioPermissionRequest = request
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                if (request != null && pendingAudioPermissionRequest == request) {
+                    pendingAudioPermissionRequest = null
+                }
+            }
         }
     }
 
@@ -1273,6 +1355,7 @@ class MainActivity :
         binding.webView.setBackgroundColor(bgPrimary)
 
         val navTint = ColorStateList.valueOf(textSecondary)
+        binding.btnMic.imageTintList = navTint
         binding.btnHistory.imageTintList = navTint
         binding.btnBack.imageTintList = navTint
         binding.btnForward.imageTintList = navTint
@@ -1596,6 +1679,27 @@ class MainActivity :
             if (!isFinishing && !isDestroyed) {
                 openQualityPicker(isShorts)
             }
+        }
+    }
+
+    override fun onVoiceSearchRequested() {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                launchVoiceSearch()
+            }
+        }
+    }
+
+    private fun launchVoiceSearch() {
+        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        speechIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+        speechIntent.putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.voice_search_prompt))
+        speechIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        try {
+            voiceSearchLauncher.launch(speechIntent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.voice_search_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 

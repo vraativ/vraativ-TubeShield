@@ -124,4 +124,9 @@
     <string name="update_install_failed">Could not open installer. Please try again.</string>
     <string name="version_label">Version v%1$s · GitHub Updates</string>
     <string name="dashboard_watermark">pratik</string>
+    <string name="voice_search">Voice Search</string>
+    <string name="voice_search_prompt">Speak to search YouTube…</string>
+    <string name="voice_search_unavailable">Voice search is not available on this device</string>
+    <string name="voice_search_no_match">Didn\'t catch that, please try again</string>
+    <string name="voice_search_mic_denied">Microphone permission denied</string>
 </resources>

@@ -18,6 +18,7 @@ interface AdBlockBridgeListener {
         positionSeconds: Int,
         durationSeconds: Int
     )
+    fun onVoiceSearchRequested()
 }
 
 /**
@@ -85,5 +86,10 @@ class AdBlockBridge(
             positionSeconds = positionSeconds.coerceAtLeast(0),
             durationSeconds = durationSeconds.coerceAtLeast(0)
         )
+    }
+
+    @JavascriptInterface
+    fun openVoiceSearch() {
+        listener.onVoiceSearchRequested()
     }
 }
