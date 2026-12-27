@@ -230,6 +230,12 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
                 }
             }
         }
+        LiquidGlassHelper.attachStarsToDialog(
+            dialog = dialog,
+            active = liquidGlassEnabled,
+            isDark = darkModeEnabled,
+            goldTheme = goldenThemeEnabled
+        )
     }
 
     private class HistoryAdapter(

@@ -698,6 +698,17 @@
             android:visibility="gone" />
     </com.tubeshield.app.ui.ZoomableFullscreenLayout>
 
+    <!-- Persistent Glowing Golden Stars Overlay (active while Liquid Glass is ON) -->
+    <com.tubeshield.app.ui.GoldenStarsOverlayView
+        android:id="@+id/goldenStarsOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="false"
+        android:elevation="18dp"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- Minimal Full-Screen Launch Splash Overlay -->
     <FrameLayout
         android:id="@+id/splashOverlay"

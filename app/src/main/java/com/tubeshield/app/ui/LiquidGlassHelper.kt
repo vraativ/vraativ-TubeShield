@@ -137,6 +137,10 @@ object LiquidGlassHelper {
                 restoreAudioBarAccent(ctx, binding)
             }
         }
+        binding.goldenStarsOverlay.setStarsActive(
+            active = liquidGlass,
+            isLightMode = !isDark && !goldTheme
+        )
     }
 
     private fun restoreAudioBarAccent(ctx: Context, binding: ActivityMainBinding) {
@@ -322,6 +326,26 @@ object LiquidGlassHelper {
         } else {
             b.tvWatermark.setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
         }
+        attachStarsToDialog(dialog, liquidGlass, isDark, goldTheme)
+    }
+
+    fun attachStarsToDialog(dialog: Dialog?, active: Boolean, isDark: Boolean, goldTheme: Boolean) {
+        val decor = dialog?.window?.decorView as? android.widget.FrameLayout ?: return
+        val tag = "ts_golden_stars_dialog_overlay"
+        var overlay = decor.findViewWithTag<GoldenStarsOverlayView>(tag)
+        if (active && overlay == null) {
+            val density = decor.resources.displayMetrics.density
+            overlay = GoldenStarsOverlayView(decor.context).apply {
+                this.tag = tag
+                elevation = 100f * density
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            }
+            decor.addView(overlay)
+        }
+        overlay?.setStarsActive(active = active, isLightMode = !isDark && !goldTheme)
     }
 
     private fun styleOutlinedButton(btn: MaterialButton, bgColor: Int, strokeColor: Int) {
