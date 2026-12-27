@@ -213,7 +213,8 @@ class PrefsManager(context: Context) {
     @Synchronized
     fun addDataBytesSaved(deltaBytes: Long) {
         if (deltaBytes <= 0L) return
-        val next = (getDataBytesSaved() + deltaBytes).coerceAtLeast(0L)
+        val current = getDataBytesSaved()
+        val next = if (Long.MAX_VALUE - current < deltaBytes) Long.MAX_VALUE else current + deltaBytes
         prefs.edit().putLong(KEY_DATA_BYTES_SAVED, next).apply()
     }
 

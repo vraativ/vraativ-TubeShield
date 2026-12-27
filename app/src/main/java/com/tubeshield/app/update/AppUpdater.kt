@@ -53,7 +53,7 @@ object AppUpdater {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "TubeShield-Android/$currentVersion")
             }
@@ -106,6 +106,7 @@ object AppUpdater {
         try {
             var currentUrl = info.apkUrl
             var redirects = 0
+            var activeConn: HttpURLConnection? = null
             while (redirects < 5) {
                 if (!AppUpdateHelper.isTrustedUpdateUrl(currentUrl)) {
                     return@withContext UpdateDownloadResult.Failure("Blocked untrusted download redirect")
@@ -121,6 +122,7 @@ object AppUpdater {
                 if (code in 301..308) {
                     val location = conn.getHeaderField("Location").orEmpty()
                     conn.disconnect()
+                    conn = null
                     if (!AppUpdateHelper.isTrustedUpdateUrl(location)) {
                         return@withContext UpdateDownloadResult.Failure("Invalid download redirect")
                     }
@@ -128,10 +130,13 @@ object AppUpdater {
                     redirects++
                     continue
                 }
+                activeConn = conn
                 break
             }
 
-            val activeConn = conn ?: return@withContext UpdateDownloadResult.Failure("Connection failed")
+            if (activeConn == null) {
+                return@withContext UpdateDownloadResult.Failure("Too many redirects while downloading update")
+            }
             if (activeConn.responseCode != HttpURLConnection.HTTP_OK) {
                 return@withContext UpdateDownloadResult.Failure("Download failed (HTTP ${activeConn.responseCode})")
             }
@@ -149,6 +154,12 @@ object AppUpdater {
             activeConn.inputStream.use { input ->
                 FileOutputStream(targetFile).use { output ->
                     while (true) {
+                        kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.let { job ->
+                            if (!job.isActive) {
+                                targetFile.delete()
+                                throw kotlinx.coroutines.CancellationException("Download cancelled")
+                            }
+                        }
                         val read = input.read(buf)
                         if (read <= 0) break
                         digest?.update(buf, 0, read)
@@ -180,6 +191,9 @@ object AppUpdater {
             }
 
             UpdateDownloadResult.Success(targetFile)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            targetFile.delete()
+            throw ce
         } catch (e: Exception) {
             targetFile.delete()
             UpdateDownloadResult.Failure(e.message ?: "APK download failed")

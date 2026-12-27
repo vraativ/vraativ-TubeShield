@@ -86,6 +86,9 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         if (!::prefsManager.isInitialized) {
             prefsManager = PrefsManager(requireContext())
         }
+        if (!::historyStore.isInitialized) {
+            historyStore = WatchHistoryStore(requireContext())
+        }
         if (callback == null && activity is Callback) {
             callback = activity as Callback
         }
@@ -298,9 +301,10 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
                 b.historyItemRoot.setBackgroundResource(cardBg)
                 b.thumbContainer.clipToOutline = true
                 b.tvHistoryTitle.text = item.title
-                if (goldTheme) {
-                    b.tvResumeHint.setTextColor(LiquidGlassHelper.GOLD_ACCENT)
-                }
+                b.tvResumeHint.setTextColor(
+                    if (goldTheme) LiquidGlassHelper.GOLD_ACCENT
+                    else ContextCompat.getColor(b.root.context, R.color.shield_active)
+                )
 
                 val relTime = WatchHistoryHelper.formatRelativeTime(item.watchedAtMs)
                 val metaParts = ArrayList<String>(2)

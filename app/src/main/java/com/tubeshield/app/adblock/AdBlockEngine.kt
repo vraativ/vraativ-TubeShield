@@ -72,16 +72,20 @@ object AdBlockEngine {
         if (rawUrl.isNullOrBlank()) return BlockDecision(false)
 
         // Fast-path common safe asset/stream requests before URI parsing & regex matching
-        if (rawUrl.contains("i.ytimg.com/", ignoreCase = true) ||
-            rawUrl.contains("yt3.ggpht.com/", ignoreCase = true) ||
-            rawUrl.contains("fonts.gstatic.com/", ignoreCase = true)
+        if (rawUrl.startsWith("https://i.ytimg.com/", ignoreCase = true) ||
+            rawUrl.startsWith("https://yt3.ggpht.com/", ignoreCase = true) ||
+            rawUrl.startsWith("https://fonts.gstatic.com/", ignoreCase = true)
         ) {
             return BlockDecision(false)
         }
-        if (rawUrl.contains(".googlevideo.com/", ignoreCase = true) &&
-            !rawUrl.contains("adformat=", ignoreCase = true)
+        val lowerStart = rawUrl.lowercase(Locale.US)
+        if (lowerStart.startsWith("https://") &&
+            lowerStart.substringBefore('/').isNotEmpty()
         ) {
-            return BlockDecision(false)
+            val authority = lowerStart.removePrefix("https://").substringBefore('/').substringBefore('?')
+            if (authority.endsWith(".googlevideo.com") && !lowerStart.contains("adformat=")) {
+                return BlockDecision(false)
+            }
         }
 
         val uri = try {
@@ -154,6 +158,8 @@ object AdBlockEngine {
         } catch (_: Exception) {
             return false
         }
+        val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+        if (scheme != "https") return false
         val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return false
         return isYouTubeHost(host) || host == "youtu.be"
     }

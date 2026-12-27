@@ -126,7 +126,8 @@ object AppUpdateHelper {
         if (chosenUrl.isBlank()) return null
 
         val notes = obj.optString("body", "").trim().ifBlank { "Bug fixes and improvements." }
-        val htmlUrl = obj.optString("html_url", RELEASES_PAGE_URL).trim().ifBlank { RELEASES_PAGE_URL }
+        val rawHtmlUrl = obj.optString("html_url", RELEASES_PAGE_URL).trim()
+        val htmlUrl = if (isTrustedUpdateUrl(rawHtmlUrl)) rawHtmlUrl else RELEASES_PAGE_URL
 
         return UpdateInfo(
             versionName = normalizeVersionLabel(tagName),

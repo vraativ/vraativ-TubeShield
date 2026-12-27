@@ -102,6 +102,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     private var lastHistorySaveMs: Long = 0L
     private var unsavedBytesSaved: Long = 0L
     private var lastDataSavedFlushMs: Long = 0L
+    private var consecutiveStreamErrors: Int = 0
 
     private var sessionStartBytes: Long = -1L
     private var trackStartBytes: Long = -1L
@@ -205,6 +206,21 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             playTrack(handedOff, pushCurrent = false, startSec = initStart)
         } else {
             runOnlineSearch(activeCategoryQuery)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val initId = intent.getStringExtra(EXTRA_INITIAL_VIDEO_ID).orEmpty().trim()
+        val initTitle = intent.getStringExtra(EXTRA_INITIAL_TITLE).orEmpty().trim()
+        val initStart = intent.getIntExtra(EXTRA_INITIAL_START_SEC, 0).coerceAtLeast(0)
+        if (WatchHistoryHelper.isValidVideoId(initId) && initId != currentTrack?.videoId) {
+            playTrack(
+                MusicTrack(videoId = initId, title = initTitle.ifBlank { "Audio" }),
+                pushCurrent = true,
+                startSec = initStart
+            )
         }
     }
 
@@ -601,7 +617,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         binding.seekMusicProgress.progress = 0
         binding.ivMusicArt.setImageResource(R.drawable.ic_music_note)
         if (!settings.dataSaverBlockImages) {
-            ThumbnailLoader.load(binding.ivMusicArt, track.thumbnailUrl)
+            ThumbnailLoader.load(binding.ivMusicArt, track.thumbnailUrl, R.drawable.ic_music_note)
         }
         updateFavoriteIcon()
         renderCurrentTabList()
@@ -613,9 +629,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             if (isFinishing || isDestroyed || currentTrack?.videoId != track.videoId) return@launch
             val ranked = DataSaverHelper.rankAudioStreams(raw, settings.dataSaverBitrate)
             if (ranked.isEmpty()) {
-                binding.musicProgressBar.visibility = View.GONE
-                binding.tvMusicSubtitle.text = "Stream unavailable — skipping…"
-                Toast.makeText(this@MusicModeActivity, "Could not load stream", Toast.LENGTH_SHORT).show()
+                handleStreamUnavailable(track.videoId)
                 return@launch
             }
             ranked.forEach { if (it.clientName.isNotBlank()) triedClients.add(it.clientName) }
@@ -625,6 +639,25 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         }
 
         fetchRelatedForTrack(track.videoId)
+    }
+
+    private fun handleStreamUnavailable(failedVideoId: String) {
+        if (isFinishing || isDestroyed || currentTrack?.videoId != failedVideoId) return
+        binding.musicProgressBar.visibility = View.GONE
+        if (consecutiveStreamErrors < 2) {
+            consecutiveStreamErrors++
+            binding.tvMusicSubtitle.text = "Stream unavailable — skipping…"
+            Toast.makeText(this, "Stream unavailable — skipping to next song", Toast.LENGTH_SHORT).show()
+            mainHandler.postDelayed({
+                if (!isFinishing && !isDestroyed && currentTrack?.videoId == failedVideoId) {
+                    playNextTrack()
+                }
+            }, 600L)
+        } else {
+            consecutiveStreamErrors = 0
+            binding.tvMusicSubtitle.text = "Stream unavailable — check internet"
+            Toast.makeText(this, "Could not load stream", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun tryNextAudioStream(track: MusicTrack) {
@@ -653,8 +686,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
                 if (isFinishing || isDestroyed || currentTrack?.videoId != track.videoId) return@launch
                 val ranked = DataSaverHelper.rankAudioStreams(more, settings.dataSaverBitrate)
                 if (ranked.isEmpty()) {
-                    binding.musicProgressBar.visibility = View.GONE
-                    binding.tvMusicSubtitle.text = "Stream unavailable"
+                    handleStreamUnavailable(track.videoId)
                     return@launch
                 }
                 ranked.forEach { if (it.clientName.isNotBlank()) triedClients.add(it.clientName) }
@@ -662,8 +694,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
                 tryNextAudioStream(track)
             }
         } else {
-            binding.musicProgressBar.visibility = View.GONE
-            binding.tvMusicSubtitle.text = "Stream unavailable"
+            handleStreamUnavailable(track.videoId)
         }
     }
 
@@ -1020,6 +1051,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     override fun onAudioStateChanged(isPlaying: Boolean, videoId: String, title: String) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
+            if (isPlaying) consecutiveStreamErrors = 0
             binding.musicProgressBar.visibility = View.GONE
             updatePlaybackVisuals(isPlaying)
             if (inBackground && settings.backgroundAudioEnabled) {
@@ -1163,7 +1195,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             )
             b.ivTrackThumb.setImageResource(R.drawable.ic_music_note)
             if (!blockImages) {
-                ThumbnailLoader.load(b.ivTrackThumb, item.thumbnailUrl)
+                ThumbnailLoader.load(b.ivTrackThumb, item.thumbnailUrl, R.drawable.ic_music_note)
             }
             val fav = favCheck(item.videoId)
             b.btnTrackFavorite.setImageResource(

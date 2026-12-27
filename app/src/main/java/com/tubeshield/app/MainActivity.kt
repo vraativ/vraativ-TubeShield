@@ -200,7 +200,7 @@ class MainActivity :
             val resumePos = result.data
                 ?.getIntExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_RESUME_POS_SEC, 0)
                 ?: 0
-            if (resumeId.isNotBlank()) {
+            if (com.tubeshield.app.data.WatchHistoryHelper.isValidVideoId(resumeId)) {
                 binding.webView.loadUrl(DataSaverHelper.buildSeekUrl(resumeId, resumePos))
             } else if (binding.webView.url.isNullOrBlank()) {
                 binding.webView.loadUrl(HOME_URL)
@@ -625,7 +625,9 @@ class MainActivity :
         nativeVolumeBooster.release()
         bgSessionActive = false
         updateWebViewKeepAlive()
-        BackgroundAudioService.stop(this)
+        if (!currentSettings.audioOnlyMode) {
+            BackgroundAudioService.stop(this)
+        }
         try {
             unregisterReceiver(playbackControlReceiver)
         } catch (_: Exception) {}
@@ -998,6 +1000,7 @@ class MainActivity :
         binding.webView.evaluateJavascript(
             "window.__tubeShieldGetDownloadInfo ? window.__tubeShieldGetDownloadInfo() : ''",
             { rawResult ->
+                if (isFinishing || isDestroyed) return@evaluateJavascript
                 val jsonText = decodeJsStringResult(rawResult)
                 if (jsonText.isBlank()) {
                     Toast.makeText(this, R.string.download_open_video_first, Toast.LENGTH_SHORT).show()
@@ -1296,21 +1299,27 @@ class MainActivity :
                 }
 
                 val host = uri.host?.lowercase() ?: ""
-                val stayInApp = AdBlockEngine.isYouTubeHost(host) ||
-                    host == "youtu.be" ||
-                    host == "accounts.google.com" ||
-                    host == "accounts.youtube.com" ||
-                    host == "myaccount.google.com" ||
-                    host.endsWith(".googleusercontent.com") ||
-                    host.endsWith(".gstatic.com") ||
-                    host == "consent.youtube.com" ||
-                    host == "consent.google.com"
+                val stayInApp = scheme == "https" && (
+                    AdBlockEngine.isYouTubeHost(host) ||
+                        host == "youtu.be" ||
+                        host == "accounts.google.com" ||
+                        host == "accounts.youtube.com" ||
+                        host == "myaccount.google.com" ||
+                        host.endsWith(".googleusercontent.com") ||
+                        host.endsWith(".gstatic.com") ||
+                        host == "consent.youtube.com" ||
+                        host == "consent.google.com"
+                    )
 
                 return if (stayInApp) {
                     false
                 } else {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, uri).apply {
+                                addCategory(Intent.CATEGORY_BROWSABLE)
+                            }
+                        )
                     } catch (_: Exception) {}
                     true
                 }
@@ -1735,8 +1744,8 @@ class MainActivity :
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isDark
-            isAppearanceLightNavigationBars = !isDark
+            isAppearanceLightStatusBars = !isDark && !isGold
+            isAppearanceLightNavigationBars = !isDark && !isGold
         }
 
         val rootColor = if (customView != null) Color.BLACK else bgPrimary
@@ -1882,7 +1891,7 @@ class MainActivity :
     private fun ensureAdBlockEngineInjected(webView: WebView?) {
         val wv = webView ?: return
         wv.evaluateJavascript("!!window.__tubeShieldBooted") { result ->
-            if (result != "true") {
+            if (!isFinishing && !isDestroyed && result != "true") {
                 injectAdBlockEngine(wv)
             }
         }
@@ -2033,6 +2042,7 @@ class MainActivity :
 
     override fun onVideoIdChanged(videoId: String) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             if (videoId != currentVideoId) {
                 val prevVideoId = currentVideoId
                 if (audioOnlyPlayer.isActiveFor(prevVideoId)) {
@@ -2076,6 +2086,7 @@ class MainActivity :
             currentVideoTitle = title
         }
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             updateWebViewKeepAlive()
             if (isInBackground && bgSessionActive && currentSettings.backgroundAudioEnabled && !audioOnlyPlayer.isPlaying) {
                 BackgroundAudioService.update(this, currentVideoTitle, isPlaying)
@@ -2085,6 +2096,7 @@ class MainActivity :
 
     override fun onShortsModeChanged(isShorts: Boolean) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             updateShortsQualityPill(isShorts)
             updateGoldenStarsUi()
         }
@@ -2137,6 +2149,7 @@ class MainActivity :
         if (nativeActive) {
             audioOnlyPlayer.updateMetadata(title, channel)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (audioOnlyPlayer.currentTitle.isNotBlank()) {
                     currentVideoTitle = audioOnlyPlayer.currentTitle
                     binding.tvAudioTitle.text = audioOnlyPlayer.currentTitle
@@ -2604,6 +2617,7 @@ class MainActivity :
         binding.webView.evaluateJavascript(
             "window.__tubeShieldGetRelatedVideos ? window.__tubeShieldGetRelatedVideos() : '[]'"
         ) { raw ->
+            if (isFinishing || isDestroyed) return@evaluateJavascript
             val merged = LinkedHashMap<String, MusicTrack>()
             val activeId = currentVideoId
             try {
@@ -2636,7 +2650,7 @@ class MainActivity :
     }
 
     private fun playMusicTrack(track: MusicTrack, pushCurrent: Boolean = true) {
-        if (track.videoId.isBlank()) return
+        if (!com.tubeshield.app.data.WatchHistoryHelper.isValidVideoId(track.videoId)) return
         if (pushCurrent && currentVideoId.isNotBlank() && currentVideoId != track.videoId) {
             if (musicPlayedStack.size >= 50) {
                 musicPlayedStack.removeFirst()
@@ -2767,7 +2781,8 @@ class MainActivity :
         if (!currentSettings.dataSaverBlockImages) {
             ThumbnailLoader.load(
                 binding.ivAudioThumb,
-                com.tubeshield.app.data.WatchHistoryHelper.buildThumbnailUrl(videoId)
+                com.tubeshield.app.data.WatchHistoryHelper.buildThumbnailUrl(videoId),
+                R.drawable.ic_music_note
             )
         }
 

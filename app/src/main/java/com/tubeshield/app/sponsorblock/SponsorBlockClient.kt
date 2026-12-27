@@ -43,6 +43,7 @@ class SponsorBlockClient {
             }
         }
 
+        var shouldCache = false
         val segments = try {
             val url = buildRequestUrl(cleanId, sortedCats)
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -56,12 +57,16 @@ class SponsorBlockClient {
             try {
                 when (connection.responseCode) {
                     HttpURLConnection.HTTP_OK -> {
+                        shouldCache = true
                         val body = BufferedReader(InputStreamReader(connection.inputStream)).use {
                             it.readText()
                         }
                         parseHashPrefixResponse(body, cleanId, sortedCats)
                     }
-                    HttpURLConnection.HTTP_NOT_FOUND -> emptyList()
+                    HttpURLConnection.HTTP_NOT_FOUND -> {
+                        shouldCache = true
+                        emptyList()
+                    }
                     else -> emptyList()
                 }
             } finally {
@@ -71,8 +76,10 @@ class SponsorBlockClient {
             emptyList()
         }
 
-        synchronized(cacheLock) {
-            cache[cacheKey] = CacheEntry(segments, now)
+        if (shouldCache) {
+            synchronized(cacheLock) {
+                cache[cacheKey] = CacheEntry(segments, now)
+            }
         }
 
         segments

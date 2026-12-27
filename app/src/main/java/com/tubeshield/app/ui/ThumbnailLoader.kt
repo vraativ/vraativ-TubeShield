@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.widget.ImageView
+import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -25,10 +26,11 @@ object ThumbnailLoader {
     }
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun load(imageView: ImageView, url: String) {
+    fun load(imageView: ImageView, url: String, placeholderResId: Int = 0) {
         imageView.tag = url
         if (url.isBlank() || !url.startsWith("https://i.ytimg.com/")) {
-            imageView.setImageDrawable(null)
+            if (placeholderResId != 0) imageView.setImageResource(placeholderResId)
+            else imageView.setImageDrawable(null)
             return
         }
 
@@ -38,13 +40,16 @@ object ThumbnailLoader {
             return
         }
 
-        imageView.setImageDrawable(null)
+        if (placeholderResId != 0) imageView.setImageResource(placeholderResId)
+        else imageView.setImageDrawable(null)
+        val viewRef = WeakReference(imageView)
         executor.execute {
             val bitmap = downloadBitmap(url) ?: return@execute
             cache.put(url, bitmap)
             mainHandler.post {
-                if (imageView.tag == url) {
-                    imageView.setImageBitmap(bitmap)
+                val target = viewRef.get() ?: return@post
+                if (target.tag == url) {
+                    target.setImageBitmap(bitmap)
                 }
             }
         }
@@ -56,7 +61,7 @@ object ThumbnailLoader {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
                 readTimeout = 5000
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
                 useCaches = true
             }
             if (conn.responseCode !in 200..299) return null

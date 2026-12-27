@@ -634,8 +634,20 @@ object GalleryDownloader {
             }
             val insertedUri = appContext.contentResolver.insert(collection, values)
                 ?: throw IOException(if (isAudio) "Unable to create Music entry" else "Unable to create Gallery entry")
-            val out = appContext.contentResolver.openOutputStream(insertedUri)
-                ?: throw IOException("Unable to open output stream")
+            val out = try {
+                appContext.contentResolver.openOutputStream(insertedUri)
+            } catch (e: Exception) {
+                try {
+                    appContext.contentResolver.delete(insertedUri, null, null)
+                } catch (_: Exception) {}
+                throw e
+            }
+            if (out == null) {
+                try {
+                    appContext.contentResolver.delete(insertedUri, null, null)
+                } catch (_: Exception) {}
+                throw IOException("Unable to open output stream")
+            }
             MediaStoreDestination(insertedUri, null, out)
         } else {
             @Suppress("DEPRECATION")
@@ -824,9 +836,12 @@ object GalleryDownloader {
             }
 
             val code = conn.responseCode
-            if (code in listOf(301, 302, 303, 307, 308) && redirects < MAX_REDIRECTS) {
+            if (code in listOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
+                if (redirects >= MAX_REDIRECTS) {
+                    throw IOException("Too many download redirects")
+                }
                 if (location.isNullOrBlank()) {
                     throw IOException("Redirect missing Location header")
                 }

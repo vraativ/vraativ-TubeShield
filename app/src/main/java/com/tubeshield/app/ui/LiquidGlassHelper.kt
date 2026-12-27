@@ -298,6 +298,10 @@ object LiquidGlassHelper {
         val toggleFill = ColorStateList(btnStates, intArrayOf(activeBtnBg, glassBtnBg))
         val toggleStroke = ColorStateList(btnStates, intArrayOf(activeColor, subtleStroke))
 
+        val primaryText = ContextCompat.getColor(ctx, R.color.text_primary)
+        val secondaryText = ContextCompat.getColor(ctx, R.color.text_secondary)
+        val defaultToggleText = ColorStateList(btnStates, intArrayOf(activeColor, secondaryText))
+
         listOf(
             b.btnThemeLight,
             b.btnThemeDark,
@@ -309,9 +313,13 @@ object LiquidGlassHelper {
         ).forEach { btn ->
             btn.backgroundTintList = toggleFill
             btn.strokeColor = toggleStroke
-            if (goldTheme) {
-                btn.setTextColor(ColorStateList(btnStates, intArrayOf(GOLD_HIGHLIGHT, Color.parseColor("#E7D6A0"))))
-            }
+            btn.setTextColor(
+                if (goldTheme) {
+                    ColorStateList(btnStates, intArrayOf(GOLD_HIGHLIGHT, Color.parseColor("#E7D6A0")))
+                } else {
+                    defaultToggleText
+                }
+            )
         }
 
         listOf(
@@ -322,7 +330,7 @@ object LiquidGlassHelper {
             b.btnActionClearCache
         ).forEach { btn ->
             styleOutlinedButton(btn, glassBtnBg, subtleStroke)
-            if (goldTheme) btn.setTextColor(GOLD_HIGHLIGHT)
+            btn.setTextColor(if (goldTheme) GOLD_HIGHLIGHT else primaryText)
         }
         b.btnActionResetStats.backgroundTintList = ColorStateList.valueOf(glassBtnBg)
         b.btnActionResetStats.strokeColor = ColorStateList.valueOf(
@@ -344,6 +352,10 @@ object LiquidGlassHelper {
             b.shieldCircle.setBackgroundResource(R.drawable.bg_gold_pill)
             b.tvWatermark.setTextColor(Color.parseColor("#99FFE58F"))
         } else {
+            val accentList = ColorStateList.valueOf(activeColor)
+            b.sliderVolumeBoost.thumbTintList = accentList
+            b.sliderVolumeBoost.trackActiveTintList = accentList
+            b.tvStatAdsBlocked.setTextColor(activeColor)
             b.tvWatermark.setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
         }
         attachStarsToDialog(dialog, liquidGlass && goldenStarsEnabled, isDark, goldTheme)
