@@ -16,6 +16,7 @@
         preferredVideoQuality: 'auto',
         preferredShortsQuality: 'auto',
         defaultPlaybackSpeed: 1.0,
+        volumeBoostPercent: 100,
         loopVideo: false,
         animationsEnabled: true,
         cssText: '',
@@ -60,7 +61,10 @@
             cachedVideo: null,
             cachedPlayer: null,
             adCheckPending: false,
-            scrollHookInstalled: false
+            scrollHookInstalled: false,
+            audioCtx: null,
+            boosterNodes: (typeof WeakMap === 'function') ? new WeakMap() : null,
+            audioUnlockHookInstalled: false
         };
     }
 
@@ -403,6 +407,117 @@
         return getQualityInfoInternal(true);
     };
 
+    function ensureAudioUnlockHook() {
+        if (state.audioUnlockHookInstalled) return;
+        state.audioUnlockHookInstalled = true;
+        var resumeIfNeeded = function () {
+            safeCall(function () {
+                if (state.audioCtx && state.audioCtx.state === 'suspended') {
+                    state.audioCtx.resume();
+                }
+            });
+        };
+        document.addEventListener('touchend', resumeIfNeeded, { passive: true });
+        document.addEventListener('click', resumeIfNeeded, { passive: true });
+    }
+
+    function canAttachWebAudioSafely(video) {
+        if (!video) return false;
+        var src = video.currentSrc || video.src || '';
+        if (!src) return false;
+        // MSE blob URLs (standard YouTube watch & Shorts) are same-origin and never CORS-silenced.
+        if (src.indexOf('blob:') === 0) return true;
+        if (src.indexOf(window.location.origin) === 0) return true;
+        if (video.crossOrigin && video.crossOrigin.toLowerCase() === 'anonymous') return true;
+        return false;
+    }
+
+    function applyVolumeBoostToVideo(video) {
+        safeCall(function () {
+            if (!video) return;
+            var pct = Number(state.config.volumeBoostPercent);
+            if (!isFinite(pct)) pct = 100;
+            pct = Math.max(100, Math.min(200, Math.round(pct)));
+            var boosting = pct > 100;
+            var gainVal = pct / 100.0;
+
+            var existingNodes = state.boosterNodes ? state.boosterNodes.get(video) : null;
+            if (!existingNodes) {
+                // Zero overhead & zero risk when boost is Off (100%)
+                if (!boosting) return;
+                if (!state.boosterNodes) return;
+                var AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!canAttachWebAudioSafely(video)) return;
+
+                if (!state.audioCtx) {
+                    state.audioCtx = new AudioCtx();
+                }
+                var ctx = state.audioCtx;
+                var source = ctx.createMediaElementSource(video);
+                // Cut muddy sub-bass below phone speaker limits so vocals/music stay louder & cleaner.
+                var highpass = ctx.createBiquadFilter();
+                highpass.type = 'highpass';
+                highpass.frequency.value = 65;
+                highpass.Q.value = 0.707;
+
+                var gainNode = ctx.createGain();
+                gainNode.gain.value = 1.0;
+
+                // Transparent brickwall-style soft limiter to stop clipping/crackling above 100%.
+                var limiter = ctx.createDynamicsCompressor();
+                limiter.threshold.value = -4;
+                limiter.knee.value = 10;
+                limiter.ratio.value = 12;
+                limiter.attack.value = 0.003;
+                limiter.release.value = 0.16;
+
+                source.connect(highpass);
+                highpass.connect(gainNode);
+                gainNode.connect(limiter);
+                limiter.connect(ctx.destination);
+
+                existingNodes = {
+                    ctx: ctx,
+                    source: source,
+                    highpass: highpass,
+                    gain: gainNode,
+                    limiter: limiter
+                };
+                state.boosterNodes.set(video, existingNodes);
+
+                video.addEventListener('play', function () {
+                    safeCall(function () {
+                        if (existingNodes.ctx && existingNodes.ctx.state === 'suspended') {
+                            existingNodes.ctx.resume();
+                        }
+                    });
+                }, { passive: true });
+                ensureAudioUnlockHook();
+            }
+
+            var actx = existingNodes.ctx;
+            var now = actx.currentTime;
+            if (actx.state === 'suspended') {
+                actx.resume();
+            }
+
+            // Smooth exponential ramps avoid clicks/pops while dragging the slider.
+            existingNodes.gain.gain.setTargetAtTime(gainVal, now, 0.035);
+            if (boosting) {
+                existingNodes.highpass.frequency.setTargetAtTime(65, now, 0.03);
+                existingNodes.limiter.threshold.setTargetAtTime(-4, now, 0.03);
+                existingNodes.limiter.knee.setTargetAtTime(10, now, 0.03);
+                existingNodes.limiter.ratio.setTargetAtTime(12, now, 0.03);
+            } else {
+                existingNodes.highpass.frequency.setTargetAtTime(10, now, 0.03);
+                existingNodes.limiter.threshold.setTargetAtTime(0, now, 0.03);
+                existingNodes.limiter.knee.setTargetAtTime(0, now, 0.03);
+                existingNodes.limiter.ratio.setTargetAtTime(1, now, 0.03);
+            }
+        });
+    }
+
     function applyPlaybackPrefsToVideo() {
         safeCall(function () {
             var video = getMainVideo();
@@ -417,8 +532,21 @@
                     video.playbackRate = speed;
                 }
             }
+            applyVolumeBoostToVideo(video);
         });
     }
+
+    window.__tubeShieldSetVolumeBoost = function (percent) {
+        var p = Number(percent);
+        if (!isFinite(p)) p = 100;
+        p = Math.max(100, Math.min(200, Math.round(p)));
+        state.config.volumeBoostPercent = p;
+        var video = getMainVideo();
+        if (video) {
+            applyVolumeBoostToVideo(video);
+        }
+        return 'ok';
+    };
 
     window.__tubeShieldSetPlaybackSpeed = function (speed) {
         var s = Number(speed);

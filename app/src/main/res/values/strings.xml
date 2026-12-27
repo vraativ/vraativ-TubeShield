@@ -65,6 +65,9 @@
     <string name="playback_speed_label">Playback Speed</string>
     <string name="playback_speed_title">Playback Speed</string>
     <string name="playback_speed_applied">Speed set to %1$s</string>
+    <string name="volume_boost_title">Volume Booster</string>
+    <string name="volume_boost_desc">Extra loudness with clean anti-distortion limiter</string>
+    <string name="volume_boost_applied">Volume Boost: %1$s</string>
     <string name="toggle_loop_title">Loop Current Video</string>
     <string name="toggle_loop_desc">Automatically replay the video or Short when it ends</string>
     <string name="toggle_animations_title">Smooth Animations</string>

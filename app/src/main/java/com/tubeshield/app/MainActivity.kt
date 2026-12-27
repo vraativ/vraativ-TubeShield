@@ -1095,6 +1095,7 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
             put("preferredVideoQuality", s.preferredVideoQuality)
             put("preferredShortsQuality", s.preferredShortsQuality)
             put("defaultPlaybackSpeed", s.defaultPlaybackSpeed.toDouble())
+            put("volumeBoostPercent", s.volumeBoostPercent)
             put("loopVideo", s.loopVideoEnabled)
             put("animationsEnabled", s.animationsEnabled)
             if (includeCss) {
@@ -1449,6 +1450,27 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
 
     override fun onPlaybackSpeedSelected(speed: Float) {
         applyAndSavePlaybackSpeed(speed)
+    }
+
+    override fun onVolumeBoostChanged(percent: Int, showToast: Boolean) {
+        val clean = com.tubeshield.app.player.VolumeBoosterHelper.normalizePercent(percent)
+        val updated = currentSettings.copy(volumeBoostPercent = clean)
+        currentSettings = updated
+        prefsManager.saveSettings(updated)
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetVolumeBoost) { window.__tubeShieldSetVolumeBoost($clean); }",
+            null
+        )
+        if (showToast) {
+            Toast.makeText(
+                this,
+                getString(
+                    R.string.volume_boost_applied,
+                    com.tubeshield.app.player.VolumeBoosterHelper.formatToastLabel(clean)
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     override fun onSettingsUpdated(settings: AppSettings) {

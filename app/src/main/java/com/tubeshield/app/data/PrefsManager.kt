@@ -48,6 +48,9 @@ class PrefsManager(context: Context) {
             preferredShortsQuality = prefs.getString(KEY_PREFERRED_SHORTS_QUALITY, "auto") ?: "auto",
             defaultPlaybackSpeed = prefs.getFloat(KEY_DEFAULT_PLAYBACK_SPEED, 1.0f)
                 .let { if (it.isFinite() && it in 0.25f..2.5f) it else 1.0f },
+            volumeBoostPercent = com.tubeshield.app.player.VolumeBoosterHelper.normalizePercent(
+                prefs.getInt(KEY_VOLUME_BOOST_PERCENT, 100)
+            ),
             loopVideoEnabled = prefs.getBoolean(KEY_LOOP_VIDEO_ENABLED, false),
             hapticsEnabled = prefs.getBoolean(KEY_HAPTICS_ENABLED, true),
             animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS_ENABLED, true),
@@ -70,6 +73,7 @@ class PrefsManager(context: Context) {
             .putString(KEY_PREFERRED_VIDEO_QUALITY, settings.preferredVideoQuality)
             .putString(KEY_PREFERRED_SHORTS_QUALITY, settings.preferredShortsQuality)
             .putFloat(KEY_DEFAULT_PLAYBACK_SPEED, settings.defaultPlaybackSpeed)
+            .putInt(KEY_VOLUME_BOOST_PERCENT, settings.volumeBoostPercent)
             .putBoolean(KEY_LOOP_VIDEO_ENABLED, settings.loopVideoEnabled)
             .putBoolean(KEY_HAPTICS_ENABLED, settings.hapticsEnabled)
             .putBoolean(KEY_ANIMATIONS_ENABLED, settings.animationsEnabled)
@@ -217,6 +221,7 @@ class PrefsManager(context: Context) {
         private const val KEY_PREFERRED_VIDEO_QUALITY = "preferred_video_quality"
         private const val KEY_PREFERRED_SHORTS_QUALITY = "preferred_shorts_quality"
         private const val KEY_DEFAULT_PLAYBACK_SPEED = "default_playback_speed"
+        private const val KEY_VOLUME_BOOST_PERCENT = "volume_boost_percent"
         private const val KEY_LOOP_VIDEO_ENABLED = "loop_video_enabled"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
         private const val KEY_ANIMATIONS_ENABLED = "animations_enabled"

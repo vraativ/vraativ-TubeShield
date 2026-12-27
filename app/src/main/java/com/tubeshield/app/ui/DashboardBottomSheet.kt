@@ -22,6 +22,7 @@ import com.tubeshield.app.data.BlockedEvent
 import com.tubeshield.app.data.PrefsManager
 import com.tubeshield.app.databinding.BottomSheetDashboardBinding
 import com.tubeshield.app.player.ShortsQualityHelper
+import com.tubeshield.app.player.VolumeBoosterHelper
 import com.tubeshield.app.util.Formatters
 
 class DashboardBottomSheet : BottomSheetDialogFragment() {
@@ -34,6 +35,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         fun onVideoQualitySelected(qualityId: String)
         fun onShortsQualitySelected(qualityId: String)
         fun onPlaybackSpeedSelected(speed: Float)
+        fun onVolumeBoostChanged(percent: Int, showToast: Boolean)
         fun onCheckUpdatesRequested()
     }
 
@@ -47,6 +49,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
     private var selectedVideoQuality = "auto"
     private var selectedShortsQuality = "auto"
     private var selectedSpeed = 1.0f
+    private var selectedVolumeBoost = 100
     private var originalSheetBg: Drawable? = null
 
     fun attach(prefsManager: PrefsManager, callback: Callback) {
@@ -90,6 +93,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 binding.rowVideoQuality,
                 binding.rowShortsQuality,
                 binding.rowPlaybackSpeed,
+                binding.rowVolumeBoost,
                 binding.toggleStatsScope,
                 binding.cardStatAds,
                 binding.cardStatVideoAds,
@@ -174,6 +178,17 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         b.btnSelectShortsQuality.text = "${ShortsQualityHelper.shortBadgeLabel(selectedShortsQuality)} ▾"
         selectedSpeed = ShortsQualityHelper.normalizeSpeed(settings.defaultPlaybackSpeed)
         b.btnSelectPlaybackSpeed.text = "${ShortsQualityHelper.formatSpeedLabel(selectedSpeed)} ▾"
+        selectedVolumeBoost = VolumeBoosterHelper.normalizePercent(settings.volumeBoostPercent)
+        if (b.sliderVolumeBoost.value.toInt() != selectedVolumeBoost) {
+            b.sliderVolumeBoost.value = selectedVolumeBoost.toFloat()
+        }
+        b.tvVolumeBoostValue.text = VolumeBoosterHelper.formatBadgeLabel(selectedVolumeBoost)
+        b.tvVolumeBoostValue.setTextColor(
+            ContextCompat.getColor(
+                requireContext(),
+                if (selectedVolumeBoost > VolumeBoosterHelper.MIN_PERCENT) R.color.shield_active else R.color.text_muted
+            )
+        )
 
         // Feature toggles
         b.switchRequestsBanners.isChecked = settings.blockAdRequestsAndBanners
@@ -356,6 +371,32 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 .show()
         }
 
+        b.sliderVolumeBoost.addOnChangeListener { _, value, fromUser ->
+            if (!updatingUi && fromUser) {
+                val pct = VolumeBoosterHelper.normalizePercent(value.toInt())
+                selectedVolumeBoost = pct
+                b.tvVolumeBoostValue.text = VolumeBoosterHelper.formatBadgeLabel(pct)
+                b.tvVolumeBoostValue.setTextColor(
+                    ContextCompat.getColor(
+                        requireContext(),
+                        if (pct > VolumeBoosterHelper.MIN_PERCENT) R.color.shield_active else R.color.text_muted
+                    )
+                )
+                // Live audio boost preview while dragging the slider!
+                callback?.onVolumeBoostChanged(pct, showToast = false)
+            }
+        }
+        b.sliderVolumeBoost.addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: com.google.android.material.slider.Slider) {}
+            override fun onStopTrackingTouch(slider: com.google.android.material.slider.Slider) {
+                val pct = VolumeBoosterHelper.normalizePercent(slider.value.toInt())
+                selectedVolumeBoost = pct
+                hapticTick(slider)
+                persistCurrentSettings()
+                callback?.onVolumeBoostChanged(pct, showToast = true)
+            }
+        })
+
         b.toggleStatsScope.addOnButtonCheckedListener { view, checkedId, isChecked ->
             if (isChecked) {
                 showAllTime = (checkedId == R.id.btnScopeAllTime)
@@ -445,6 +486,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             preferredVideoQuality = selectedVideoQuality,
             preferredShortsQuality = selectedShortsQuality,
             defaultPlaybackSpeed = selectedSpeed,
+            volumeBoostPercent = selectedVolumeBoost,
             loopVideoEnabled = b.switchLoopVideo.isChecked,
             hapticsEnabled = b.switchHaptics.isChecked,
             animationsEnabled = b.switchAnimations.isChecked,

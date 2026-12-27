@@ -13,6 +13,7 @@ data class AppSettings(
     val preferredVideoQuality: String = "auto",
     val preferredShortsQuality: String = "auto",
     val defaultPlaybackSpeed: Float = 1.0f,
+    val volumeBoostPercent: Int = 100,
     val loopVideoEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val animationsEnabled: Boolean = true,
