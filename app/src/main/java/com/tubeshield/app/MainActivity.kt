@@ -162,6 +162,9 @@ class MainActivity :
             }
             .start()
     }
+    private val splashDismissRunnable = Runnable {
+        dismissSplashOverlay()
+    }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -301,6 +304,11 @@ class MainActivity :
         setupFullscreenZoom()
         setupBackNavigation()
         applyAppTheme(currentSettings.darkModeEnabled)
+        if (savedInstanceState == null) {
+            playSplashScreenAnimation()
+        } else {
+            binding.splashOverlay.visibility = View.GONE
+        }
         applyWebViewImageBlocking()
         updateDataSaverPillUi()
         updateWebViewKeepAlive()
@@ -317,6 +325,85 @@ class MainActivity :
                 maybeCheckForUpdatesOnLaunch()
             }
         }, 2500L)
+    }
+
+    private fun playSplashScreenAnimation() {
+        val ctx = themedContext()
+        val isGold = currentSettings.goldenThemeEnabled
+        val bgColor = if (isGold) Color.parseColor("#0A0803") else ContextCompat.getColor(ctx, R.color.bg_primary)
+        val titleColor = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.text_primary)
+        val subtitleColor = if (isGold) Color.parseColor("#C9B57C") else ContextCompat.getColor(ctx, R.color.text_secondary)
+
+        val overlay = binding.splashOverlay
+        val content = binding.splashContent
+        val title = binding.tvSplashTitle
+        val subtitle = binding.tvSplashSubtitle
+        val density = resources.displayMetrics.density
+        val easeOut = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+
+        overlay.setBackgroundColor(bgColor)
+        overlay.alpha = 1f
+        overlay.visibility = View.VISIBLE
+        content.alpha = 1f
+        content.scaleX = 1f
+        content.scaleY = 1f
+
+        title.setTextColor(titleColor)
+        title.alpha = 0f
+        title.scaleX = 0.86f
+        title.scaleY = 0.86f
+
+        subtitle.setTextColor(subtitleColor)
+        subtitle.alpha = 0f
+        subtitle.translationY = 10f * density
+
+        title.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setStartDelay(120L)
+            .setDuration(900L)
+            .setInterpolator(easeOut)
+            .withLayer()
+            .start()
+
+        subtitle.animate()
+            .alpha(0.78f)
+            .translationY(0f)
+            .setStartDelay(820L)
+            .setDuration(700L)
+            .setInterpolator(easeOut)
+            .withLayer()
+            .start()
+
+        mainHandler.removeCallbacks(splashDismissRunnable)
+        mainHandler.postDelayed(splashDismissRunnable, 2350L)
+    }
+
+    private fun dismissSplashOverlay() {
+        if (isFinishing || isDestroyed) return
+        val overlay = binding.splashOverlay
+        if (overlay.visibility != View.VISIBLE) return
+        val easeOutExit = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+
+        binding.splashContent.animate()
+            .alpha(0f)
+            .scaleX(1.04f)
+            .scaleY(1.04f)
+            .setDuration(420L)
+            .setInterpolator(easeOutExit)
+            .withLayer()
+            .start()
+
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(450L)
+            .setInterpolator(easeOutExit)
+            .withLayer()
+            .withEndAction {
+                overlay.visibility = View.GONE
+            }
+            .start()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -450,6 +537,11 @@ class MainActivity :
         audioResolveJob?.cancel()
         mainHandler.removeCallbacks(hideZoomPillRunnable)
         mainHandler.removeCallbacks(viewportResetRunnable)
+        mainHandler.removeCallbacks(splashDismissRunnable)
+        binding.splashOverlay.animate().cancel()
+        binding.splashContent.animate().cancel()
+        binding.tvSplashTitle.animate().cancel()
+        binding.tvSplashSubtitle.animate().cancel()
         if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
             saveAudioOnlyWatchHistory(force = true)
         }

@@ -148,4 +148,6 @@
     <string name="music_repeat_on">Repeat Track ON</string>
     <string name="music_repeat_off">Repeat Track OFF</string>
     <string name="music_search_song">Search Song</string>
+    <string name="splash_title">YouTube</string>
+    <string name="splash_subtitle">Developed by Pratik</string>
 </resources>
