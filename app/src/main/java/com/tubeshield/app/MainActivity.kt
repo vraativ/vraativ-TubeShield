@@ -52,28 +52,38 @@ import com.tubeshield.app.adblock.AdBlockBridgeListener
 import com.tubeshield.app.adblock.AdBlockEngine
 import com.tubeshield.app.data.AppSettings
 import com.tubeshield.app.data.PrefsManager
+import com.tubeshield.app.data.WatchHistoryItem
+import com.tubeshield.app.data.WatchHistoryStore
 import com.tubeshield.app.databinding.ActivityMainBinding
 import com.tubeshield.app.download.DownloadResult
 import com.tubeshield.app.download.GalleryDownloader
 import com.tubeshield.app.download.InnertubeClientResolver
 import com.tubeshield.app.download.VideoDownloadHelper
 import com.tubeshield.app.download.VideoFormatOption
+import com.tubeshield.app.player.NativeVolumeBooster
 import com.tubeshield.app.player.ShortsQualityHelper
 import com.tubeshield.app.service.BackgroundAudioService
 import com.tubeshield.app.sponsorblock.SponsorBlockClient
 import com.tubeshield.app.ui.DashboardBottomSheet
 import com.tubeshield.app.ui.LiquidGlassHelper
 import com.tubeshield.app.ui.MotionHelper
+import com.tubeshield.app.ui.WatchHistoryBottomSheet
 import com.tubeshield.app.ui.ZoomMath
 import com.tubeshield.app.util.Formatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottomSheet.Callback {
+class MainActivity :
+    AppCompatActivity(),
+    AdBlockBridgeListener,
+    DashboardBottomSheet.Callback,
+    WatchHistoryBottomSheet.Callback {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefsManager: PrefsManager
+    private lateinit var watchHistoryStore: WatchHistoryStore
+    private val nativeVolumeBooster = NativeVolumeBooster()
     private val sponsorBlockClient = SponsorBlockClient()
 
     @Volatile
@@ -166,6 +176,7 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
                         null
                     )
                     if (isInBackground) {
+                        nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = false)
                         binding.webView.onPause()
                     }
                 }
@@ -175,7 +186,9 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefsManager = PrefsManager(this)
+        watchHistoryStore = WatchHistoryStore(this)
         currentSettings = prefsManager.getSettings()
+        nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
         AppCompatDelegate.setDefaultNightMode(
             if (currentSettings.darkModeEnabled) AppCompatDelegate.MODE_NIGHT_YES
             else AppCompatDelegate.MODE_NIGHT_NO
@@ -287,11 +300,13 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         super.onResume()
         isInBackground = false
         bgSessionActive = false
+        val nativeActive = nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
         updateWebViewKeepAlive()
         BackgroundAudioService.stop(this)
         binding.webView.onResume()
         binding.webView.evaluateJavascript(
-            "if (window.__tubeShieldOnAppBackgrounded) { window.__tubeShieldOnAppBackgrounded(false); }",
+            "if (window.__tubeShieldOnAppBackgrounded) { window.__tubeShieldOnAppBackgrounded(false); } " +
+                "if (window.__tubeShieldSetNativeBoostActive) { window.__tubeShieldSetNativeBoostActive($nativeActive); }",
             null
         )
     }
@@ -299,10 +314,16 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
     override fun onPause() {
         isInBackground = true
         prefsManager.flushPendingStats()
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldFlushHistory) { window.__tubeShieldFlushHistory(); }",
+            null
+        )
         val keepAliveForBgAudio = currentSettings.backgroundAudioEnabled && (isVideoPlaying || bgSessionActive)
         if (keepAliveForBgAudio) {
+            nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
             enterBackgroundAudioMode()
         } else {
+            nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = false)
             updateWebViewKeepAlive()
             if (!isInPictureInPictureModeCompat()) {
                 binding.webView.onPause()
@@ -316,6 +337,8 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         mainHandler.removeCallbacks(hideZoomPillRunnable)
         mainHandler.removeCallbacks(viewportResetRunnable)
         prefsManager.flushPendingStats()
+        watchHistoryStore.flushBlocking()
+        nativeVolumeBooster.release()
         bgSessionActive = false
         updateWebViewKeepAlive()
         BackgroundAudioService.stop(this)
@@ -351,6 +374,7 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         val hapticsEnabled = { currentSettings.hapticsEnabled }
         listOf(
             binding.btnShieldDashboard,
+            binding.btnHistory,
             binding.btnDownload,
             binding.btnBack,
             binding.btnForward,
@@ -364,6 +388,9 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
 
         binding.btnShieldDashboard.setOnClickListener {
             openDashboard()
+        }
+        binding.btnHistory.setOnClickListener {
+            openWatchHistory()
         }
         binding.btnDownload.setOnClickListener {
             onDownloadButtonClicked()
@@ -1096,6 +1123,7 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
             put("preferredShortsQuality", s.preferredShortsQuality)
             put("defaultPlaybackSpeed", s.defaultPlaybackSpeed.toDouble())
             put("volumeBoostPercent", s.volumeBoostPercent)
+            put("nativeBoostActive", nativeVolumeBooster.isUsingNativeBoost())
             put("loopVideo", s.loopVideoEnabled)
             put("animationsEnabled", s.animationsEnabled)
             if (includeCss) {
@@ -1156,6 +1184,7 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         binding.webView.setBackgroundColor(bgPrimary)
 
         val navTint = ColorStateList.valueOf(textSecondary)
+        binding.btnHistory.imageTintList = navTint
         binding.btnBack.imageTintList = navTint
         binding.btnForward.imageTintList = navTint
         binding.btnReload.imageTintList = navTint
@@ -1384,6 +1413,20 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         sheet.show(supportFragmentManager, DashboardBottomSheet.TAG)
     }
 
+    private fun openWatchHistory() {
+        val existing = supportFragmentManager.findFragmentByTag(WatchHistoryBottomSheet.TAG)
+        if (existing != null) return
+
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldFlushHistory) { window.__tubeShieldFlushHistory(); }",
+            null
+        )
+        val sheet = WatchHistoryBottomSheet().apply {
+            attach(watchHistoryStore, prefsManager, this@MainActivity)
+        }
+        sheet.show(supportFragmentManager, WatchHistoryBottomSheet.TAG)
+    }
+
     // ---- AdBlockBridgeListener callbacks (called on WebView background thread) ----
 
     override fun onBannersHidden(count: Int, sampleLabel: String) {
@@ -1405,6 +1448,9 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         runOnUiThread {
             if (videoId != currentVideoId) {
                 currentVideoId = videoId
+                if (videoId.isBlank()) {
+                    watchHistoryStore.markLeftPlayer()
+                }
                 updateDownloadButtonTint()
                 fetchAndPushSponsorSegments(videoId)
             }
@@ -1438,7 +1484,36 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         }
     }
 
-    // ---- DashboardBottomSheet.Callback ----
+    override fun onWatchHistoryUpdate(
+        videoId: String,
+        title: String,
+        channel: String,
+        isShort: Boolean,
+        positionSeconds: Int,
+        durationSeconds: Int
+    ) {
+        val changed = watchHistoryStore.recordOrUpdate(
+            videoId = videoId,
+            title = title,
+            channel = channel,
+            isShort = isShort,
+            positionSeconds = positionSeconds,
+            durationSeconds = durationSeconds
+        )
+        if (changed) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val historySheet = supportFragmentManager
+                    .findFragmentByTag(WatchHistoryBottomSheet.TAG) as? WatchHistoryBottomSheet
+                historySheet?.refreshList()
+                val dashboardSheet = supportFragmentManager
+                    .findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
+                dashboardSheet?.refreshContent()
+            }
+        }
+    }
+
+    // ---- DashboardBottomSheet.Callback & WatchHistoryBottomSheet.Callback ----
 
     override fun onVideoQualitySelected(qualityId: String) {
         applyAndSaveVideoQuality(qualityId)
@@ -1457,8 +1532,10 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
         val updated = currentSettings.copy(volumeBoostPercent = clean)
         currentSettings = updated
         prefsManager.saveSettings(updated)
+        val nativeActive = nativeVolumeBooster.apply(clean, active = true)
         binding.webView.evaluateJavascript(
-            "if (window.__tubeShieldSetVolumeBoost) { window.__tubeShieldSetVolumeBoost($clean); }",
+            "if (window.__tubeShieldSetNativeBoostActive) { window.__tubeShieldSetNativeBoostActive($nativeActive); } " +
+                "if (window.__tubeShieldSetVolumeBoost) { window.__tubeShieldSetVolumeBoost($clean); }",
             null
         )
         if (showToast) {
@@ -1471,6 +1548,28 @@ class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottom
                 Toast.LENGTH_SHORT
             ).show()
         }
+    }
+
+    override fun onWatchHistoryRequested() {
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                openWatchHistory()
+            }
+        }, 120L)
+    }
+
+    override fun getWatchHistoryCount(): Int {
+        return if (::watchHistoryStore.isInitialized) watchHistoryStore.getCount() else 0
+    }
+
+    override fun onHistoryVideoSelected(item: WatchHistoryItem) {
+        binding.webView.loadUrl(item.watchUrl)
+    }
+
+    override fun onHistoryChanged() {
+        val dashboardSheet = supportFragmentManager
+            .findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
+        dashboardSheet?.refreshContent()
     }
 
     override fun onSettingsUpdated(settings: AppSettings) {

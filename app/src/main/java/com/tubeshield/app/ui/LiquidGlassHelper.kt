@@ -129,6 +129,7 @@ object LiquidGlassHelper {
 
         b.sheetHandle.setBackgroundResource(handleBg)
         b.cardMasterStatus.setBackgroundResource(cardBg)
+        b.cardWatchHistory.setBackgroundResource(cardBg)
         b.cardStatAds.setBackgroundResource(cardBg)
         b.cardStatVideoAds.setBackgroundResource(cardBg)
         b.cardStatSponsors.setBackgroundResource(cardBg)
@@ -183,6 +184,8 @@ object LiquidGlassHelper {
         b.btnActionResetStats.strokeColor = ColorStateList.valueOf(
             if (liquidGlass) Color.parseColor("#66FF4E45") else Color.parseColor("#4DFF4E45")
         )
+        b.btnOpenWatchHistory.backgroundTintList = ColorStateList.valueOf(activeBtnBg)
+        b.btnOpenWatchHistory.strokeColor = ColorStateList.valueOf(activeColor)
         b.btnCheckUpdates.backgroundTintList = ColorStateList.valueOf(activeBtnBg)
         b.btnCheckUpdates.strokeColor = ColorStateList.valueOf(activeColor)
     }

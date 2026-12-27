@@ -10,6 +10,14 @@ interface AdBlockBridgeListener {
     fun onPlaybackStateChanged(isPlaying: Boolean, title: String)
     fun onShortsModeChanged(isShorts: Boolean)
     fun onOpenQualityPicker(isShorts: Boolean)
+    fun onWatchHistoryUpdate(
+        videoId: String,
+        title: String,
+        channel: String,
+        isShort: Boolean,
+        positionSeconds: Int,
+        durationSeconds: Int
+    )
 }
 
 /**
@@ -56,5 +64,26 @@ class AdBlockBridge(
     @JavascriptInterface
     fun onOpenQualityPicker(isShorts: Boolean) {
         listener.onOpenQualityPicker(isShorts)
+    }
+
+    @JavascriptInterface
+    fun onWatchHistoryUpdate(
+        videoId: String?,
+        title: String?,
+        channel: String?,
+        isShort: Boolean,
+        positionSeconds: Int,
+        durationSeconds: Int
+    ) {
+        val cleanId = videoId?.trim().orEmpty()
+        if (cleanId.isEmpty()) return
+        listener.onWatchHistoryUpdate(
+            videoId = cleanId,
+            title = title?.trim().orEmpty(),
+            channel = channel?.trim().orEmpty(),
+            isShort = isShort,
+            positionSeconds = positionSeconds.coerceAtLeast(0),
+            durationSeconds = durationSeconds.coerceAtLeast(0)
+        )
     }
 }

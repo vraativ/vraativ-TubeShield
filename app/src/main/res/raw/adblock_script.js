@@ -17,6 +17,7 @@
         preferredShortsQuality: 'auto',
         defaultPlaybackSpeed: 1.0,
         volumeBoostPercent: 100,
+        nativeBoostActive: false,
         loopVideo: false,
         animationsEnabled: true,
         cssText: '',
@@ -38,6 +39,11 @@
             segments: [],
             skippedSegmentCooldown: {}, // uuid -> timestampMs
             capturedFormatsByVideoId: {}, // videoId -> array of progressive format objects
+            capturedMetaByVideoId: {}, // videoId -> { title, channel, lengthSeconds }
+            lastHistoryVideoId: '',
+            lastHistoryTitle: '',
+            lastHistoryChannel: '',
+            lastHistoryReportMs: 0,
             adActive: false,
             adStartMs: 0,
             adEstimatedDuration: 0,
@@ -417,8 +423,9 @@
                 }
             });
         };
-        document.addEventListener('touchend', resumeIfNeeded, { passive: true });
-        document.addEventListener('click', resumeIfNeeded, { passive: true });
+        document.addEventListener('touchstart', resumeIfNeeded, { passive: true, capture: true });
+        document.addEventListener('touchend', resumeIfNeeded, { passive: true, capture: true });
+        document.addEventListener('click', resumeIfNeeded, { passive: true, capture: true });
     }
 
     function canAttachWebAudioSafely(video) {
@@ -432,19 +439,26 @@
         return false;
     }
 
+    function computeWebAudioGain(percent) {
+        if (percent <= 100) return 1.0;
+        // Perceptual curve: 100% -> 1.0x (0 dB), 200% -> 3.0x (~+9.5 dB)
+        return 1.0 + ((percent - 100) / 100.0) * 2.0;
+    }
+
     function applyVolumeBoostToVideo(video) {
         safeCall(function () {
             if (!video) return;
             var pct = Number(state.config.volumeBoostPercent);
             if (!isFinite(pct)) pct = 100;
             pct = Math.max(100, Math.min(200, Math.round(pct)));
-            var boosting = pct > 100;
-            var gainVal = pct / 100.0;
+            // Avoid double-boosting when Android's native LoudnessEnhancer is handling the boost.
+            var useWebAudioBoost = !state.config.nativeBoostActive && pct > 100;
+            var gainVal = useWebAudioBoost ? computeWebAudioGain(pct) : 1.0;
 
             var existingNodes = state.boosterNodes ? state.boosterNodes.get(video) : null;
             if (!existingNodes) {
-                // Zero overhead & zero risk when boost is Off (100%)
-                if (!boosting) return;
+                // Zero overhead & zero risk when boost is Off or native LoudnessEnhancer is active
+                if (!useWebAudioBoost) return;
                 if (!state.boosterNodes) return;
                 var AudioCtx = window.AudioContext || window.webkitAudioContext;
                 if (!AudioCtx) return;
@@ -455,22 +469,22 @@
                 }
                 var ctx = state.audioCtx;
                 var source = ctx.createMediaElementSource(video);
-                // Cut muddy sub-bass below phone speaker limits so vocals/music stay louder & cleaner.
+                // Gentle sub-bass filter below phone speaker cutoff to preserve headroom for vocals/music.
                 var highpass = ctx.createBiquadFilter();
                 highpass.type = 'highpass';
-                highpass.frequency.value = 65;
+                highpass.frequency.value = 40;
                 highpass.Q.value = 0.707;
 
                 var gainNode = ctx.createGain();
                 gainNode.gain.value = 1.0;
 
-                // Transparent brickwall-style soft limiter to stop clipping/crackling above 100%.
+                // Transparent peak limiter (only catches true peaks near 0 dBFS so loudness isn't squashed).
                 var limiter = ctx.createDynamicsCompressor();
-                limiter.threshold.value = -4;
-                limiter.knee.value = 10;
-                limiter.ratio.value = 12;
-                limiter.attack.value = 0.003;
-                limiter.release.value = 0.16;
+                limiter.threshold.value = -1.5;
+                limiter.knee.value = 6;
+                limiter.ratio.value = 10;
+                limiter.attack.value = 0.002;
+                limiter.release.value = 0.12;
 
                 source.connect(highpass);
                 highpass.connect(gainNode);
@@ -486,13 +500,15 @@
                 };
                 state.boosterNodes.set(video, existingNodes);
 
-                video.addEventListener('play', function () {
+                var resumeHandler = function () {
                     safeCall(function () {
                         if (existingNodes.ctx && existingNodes.ctx.state === 'suspended') {
                             existingNodes.ctx.resume();
                         }
                     });
-                }, { passive: true });
+                };
+                video.addEventListener('play', resumeHandler, { passive: true });
+                video.addEventListener('playing', resumeHandler, { passive: true });
                 ensureAudioUnlockHook();
             }
 
@@ -503,12 +519,12 @@
             }
 
             // Smooth exponential ramps avoid clicks/pops while dragging the slider.
-            existingNodes.gain.gain.setTargetAtTime(gainVal, now, 0.035);
-            if (boosting) {
-                existingNodes.highpass.frequency.setTargetAtTime(65, now, 0.03);
-                existingNodes.limiter.threshold.setTargetAtTime(-4, now, 0.03);
-                existingNodes.limiter.knee.setTargetAtTime(10, now, 0.03);
-                existingNodes.limiter.ratio.setTargetAtTime(12, now, 0.03);
+            existingNodes.gain.gain.setTargetAtTime(gainVal, now, 0.03);
+            if (useWebAudioBoost) {
+                existingNodes.highpass.frequency.setTargetAtTime(40, now, 0.03);
+                existingNodes.limiter.threshold.setTargetAtTime(-1.5, now, 0.03);
+                existingNodes.limiter.knee.setTargetAtTime(6, now, 0.03);
+                existingNodes.limiter.ratio.setTargetAtTime(10, now, 0.03);
             } else {
                 existingNodes.highpass.frequency.setTargetAtTime(10, now, 0.03);
                 existingNodes.limiter.threshold.setTargetAtTime(0, now, 0.03);
@@ -535,6 +551,15 @@
             applyVolumeBoostToVideo(video);
         });
     }
+
+    window.__tubeShieldSetNativeBoostActive = function (active) {
+        state.config.nativeBoostActive = !!active;
+        var video = getMainVideo();
+        if (video) {
+            applyVolumeBoostToVideo(video);
+        }
+        return 'ok';
+    };
 
     window.__tubeShieldSetVolumeBoost = function (percent) {
         var p = Number(percent);
@@ -1047,7 +1072,17 @@
     function captureFormatsFromPlayerResponse(data) {
         safeCall(function () {
             if (!data || typeof data !== 'object') return;
-            var videoId = (data.videoDetails && data.videoDetails.videoId) || '';
+            var vd = data.videoDetails;
+            var videoId = (vd && vd.videoId) || '';
+            if (videoId && vd) {
+                var lenSec = parseInt(vd.lengthSeconds || '0', 10);
+                if (!isFinite(lenSec) || lenSec < 0) lenSec = 0;
+                state.capturedMetaByVideoId[videoId] = {
+                    title: typeof vd.title === 'string' ? vd.title.trim() : '',
+                    channel: typeof vd.author === 'string' ? vd.author.trim() : '',
+                    lengthSeconds: lenSec
+                };
+            }
             var sd = data.streamingData;
             if (!videoId || !sd) return;
             var prog = Array.isArray(sd.formats) ? sd.formats : [];
@@ -1262,10 +1297,22 @@
     }
 
     function getMainVideo() {
-        if (state.cachedVideo && state.cachedVideo.isConnected) {
-            return state.cachedVideo;
+        var cached = state.cachedVideo;
+        if (cached && cached.isConnected && !cached.paused && !cached.ended) {
+            return cached;
         }
-        var v = document.querySelector('video.html5-main-video') || document.querySelector('video');
+        var all = document.querySelectorAll('video');
+        for (var i = 0; i < all.length; i++) {
+            var candidate = all[i];
+            if (candidate && candidate.isConnected && !candidate.paused && !candidate.ended && candidate.readyState >= 1) {
+                state.cachedVideo = candidate;
+                return candidate;
+            }
+        }
+        if (cached && cached.isConnected) {
+            return cached;
+        }
+        var v = document.querySelector('video.html5-main-video') || (all.length > 0 ? all[0] : null);
         state.cachedVideo = v || null;
         return state.cachedVideo;
     }
@@ -1549,6 +1596,152 @@
         return raw || 'YouTube';
     }
 
+    function firstNonEmptyText(selectors) {
+        for (var i = 0; i < selectors.length; i++) {
+            var el = document.querySelector(selectors[i]);
+            if (el && el.textContent) {
+                var txt = el.textContent.replace(/\s+/g, ' ').trim();
+                if (txt) return txt;
+            }
+        }
+        return '';
+    }
+
+    function extractBestVideoMeta(videoId, isShort) {
+        var title = '';
+        var channel = '';
+        var lengthSeconds = 0;
+
+        // 1. Exact API-captured metadata matching this videoId (avoids stale DOM titles on SPA switches)
+        var captured = videoId ? state.capturedMetaByVideoId[videoId] : null;
+        if (captured) {
+            if (captured.title) title = captured.title;
+            if (captured.channel) channel = captured.channel;
+            if (captured.lengthSeconds > 0) lengthSeconds = captured.lengthSeconds;
+        }
+
+        // 2. ytInitialPlayerResponse (only if videoId matches!)
+        safeCall(function () {
+            var pr = window.ytInitialPlayerResponse;
+            if (pr && pr.videoDetails && pr.videoDetails.videoId === videoId) {
+                if (!title && pr.videoDetails.title) title = String(pr.videoDetails.title).trim();
+                if (!channel && pr.videoDetails.author) channel = String(pr.videoDetails.author).trim();
+                if (!lengthSeconds) {
+                    var l = parseInt(pr.videoDetails.lengthSeconds || '0', 10);
+                    if (isFinite(l) && l > 0) lengthSeconds = l;
+                }
+            }
+        });
+
+        // 3. DOM fallbacks for mobile YouTube Watch / Shorts
+        if (!title) {
+            if (isShort) {
+                title = firstNonEmptyText([
+                    'ytm-shorts-player-controls .ytm-reel-player-header-title',
+                    'h2.ytm-reel-player-header-title',
+                    '.reel-player-header-renderer h2',
+                    'reel-player-header-renderer h2'
+                ]);
+            } else {
+                title = firstNonEmptyText([
+                    'h2.slim-video-information-title .yt-core-attributed-string',
+                    'h2.slim-video-information-title',
+                    'ytm-slim-video-metadata-section-renderer h2',
+                    'h1.ytd-watch-metadata yt-formatted-string',
+                    'ytd-video-primary-info-renderer h1'
+                ]);
+            }
+        }
+        if (!title) {
+            var docTitle = getCleanVideoTitle();
+            if (docTitle && docTitle.toLowerCase() !== 'youtube') {
+                title = docTitle;
+            }
+        }
+
+        if (!channel) {
+            if (isShort) {
+                channel = firstNonEmptyText([
+                    '.reel-player-header-renderer .reel-player-header-channel-title',
+                    'ytm-reel-channel-bar-view-model .ytm-reel-channel-bar-channel-name',
+                    '.ytm-reel-channel-bar-channel-name'
+                ]);
+            } else {
+                channel = firstNonEmptyText([
+                    '.slim-owner-channel-name .yt-core-attributed-string',
+                    '.slim-owner-channel-name',
+                    'ytm-slim-owner-renderer .slim-owner-channel-name',
+                    '#owner #channel-name a'
+                ]);
+            }
+        }
+
+        return {
+            title: title,
+            channel: channel,
+            lengthSeconds: lengthSeconds
+        };
+    }
+
+    function reportWatchHistory(force) {
+        if (!bridge || !bridge.onWatchHistoryUpdate) return;
+        if (state.adActive) return;
+
+        safeCall(function () {
+            var vid = state.currentVideoId || extractVideoId(window.location.href);
+            if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) return;
+
+            var video = getMainVideo();
+            var isPlayingNow = !!(video && !video.paused && !video.ended && video.readyState >= 1);
+            var isShort = (vid === state.currentVideoId && state.lastShortsState !== null)
+                ? !!state.lastShortsState
+                : isShortsUrl(window.location.href);
+            var posSec = (video && isFinite(video.currentTime) && video.currentTime > 0)
+                ? Math.floor(video.currentTime)
+                : 0;
+            var meta = extractBestVideoMeta(vid, isShort);
+            var durSec = (video && isFinite(video.duration) && video.duration > 0)
+                ? Math.floor(video.duration)
+                : meta.lengthSeconds;
+
+            var now = Date.now();
+            var vidChanged = vid !== state.lastHistoryVideoId;
+            var titleImproved = meta.title && meta.title !== state.lastHistoryTitle;
+            var channelImproved = meta.channel && !state.lastHistoryChannel;
+            var elapsed = now - (state.lastHistoryReportMs || 0);
+
+            // Save on new video (once opened or playing), title/channel resolution, forced pause/end/nav,
+            // or every ~10 seconds during playback to update resume position.
+            var shouldSend = force ||
+                vidChanged ||
+                titleImproved ||
+                channelImproved ||
+                (isPlayingNow && elapsed >= 10000);
+
+            if (!shouldSend) return;
+
+            state.lastHistoryVideoId = vid;
+            if (meta.title) state.lastHistoryTitle = meta.title;
+            if (meta.channel) state.lastHistoryChannel = meta.channel;
+            if (vidChanged && !meta.title) state.lastHistoryTitle = '';
+            if (vidChanged && !meta.channel) state.lastHistoryChannel = '';
+            state.lastHistoryReportMs = now;
+
+            bridge.onWatchHistoryUpdate(
+                vid,
+                meta.title || '',
+                meta.channel || '',
+                !!isShort,
+                posSec,
+                durSec
+            );
+        });
+    }
+
+    window.__tubeShieldFlushHistory = function () {
+        reportWatchHistory(true);
+    };
+
     function attachVideoListeners(video) {
         if (!video || video.__tsListenersAttached) return;
         video.__tsListenersAttached = true;
@@ -1556,6 +1749,7 @@
         var onPlay = function () {
             state.userPaused = false;
             checkPlaybackState();
+            reportWatchHistory(true);
         };
 
         var onPause = function () {
@@ -1580,18 +1774,23 @@
                 return;
             }
             checkPlaybackState();
+            reportWatchHistory(true);
         };
 
         var onEnded = function () {
             state.wasPlayingAtBackground = false;
             checkPlaybackState();
+            reportWatchHistory(true);
         };
 
         video.addEventListener('play', onPlay);
         video.addEventListener('playing', onPlay);
         video.addEventListener('pause', onPause);
         video.addEventListener('ended', onEnded);
-        video.addEventListener('loadedmetadata', checkPlaybackState);
+        video.addEventListener('loadedmetadata', function () {
+            checkPlaybackState();
+            reportWatchHistory(false);
+        });
     }
 
     function checkPlaybackState() {
@@ -1602,6 +1801,7 @@
         var title = getCleanVideoTitle();
         if (playing) {
             state.userPaused = false;
+            reportWatchHistory(false);
         }
         if (playing !== state.lastPlayingState || (playing && title !== state.lastTitleSent)) {
             state.lastPlayingState = playing;
@@ -1617,10 +1817,13 @@
         state.navHookInstalled = true;
 
         var notify = function () {
+            // Save final resume timestamp of the video we are leaving before clearing cache
+            reportWatchHistory(true);
             state.cachedVideo = null;
             state.cachedPlayer = null;
             setTimeout(function () {
                 checkVideoId(false);
+                reportWatchHistory(false);
                 injectInYouTubeQualityControls();
                 if (!isScrollingRecently()) {
                     countHiddenBanners();

@@ -37,6 +37,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         fun onPlaybackSpeedSelected(speed: Float)
         fun onVolumeBoostChanged(percent: Int, showToast: Boolean)
         fun onCheckUpdatesRequested()
+        fun onWatchHistoryRequested()
+        fun getWatchHistoryCount(): Int
     }
 
     private var _binding: BottomSheetDashboardBinding? = null
@@ -90,6 +92,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         MotionHelper.animateSheetEntrance(
             listOf(
                 binding.cardMasterStatus,
+                binding.cardWatchHistory,
                 binding.rowVideoQuality,
                 binding.rowShortsQuality,
                 binding.rowPlaybackSpeed,
@@ -166,6 +169,14 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         b.tvMasterStatusDesc.setText(
             if (settings.masterEnabled) R.string.protection_active_desc else R.string.protection_paused_desc
         )
+
+        val historyCount = callback?.getWatchHistoryCount() ?: 0
+        b.tvWatchHistorySummary.text = if (historyCount <= 0) {
+            getString(R.string.watch_history_card_desc)
+        } else {
+            val word = if (historyCount == 1) "video" else "videos"
+            "${getString(R.string.watch_history_card_count, historyCount, word)} · Kept until cleared"
+        }
 
         // Appearance, Quality & Speed
         b.toggleThemeMode.check(
@@ -303,6 +314,14 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         val hapticTick = { v: View ->
             MotionHelper.tickHaptic(v, prefsManager.getSettings().hapticsEnabled)
         }
+
+        val openHistory = { v: View ->
+            hapticTick(v)
+            callback?.onWatchHistoryRequested()
+            dismiss()
+        }
+        b.cardWatchHistory.setOnClickListener(openHistory)
+        b.btnOpenWatchHistory.setOnClickListener(openHistory)
 
         b.toggleThemeMode.addOnButtonCheckedListener { view, _, isChecked ->
             if (isChecked && !updatingUi) {

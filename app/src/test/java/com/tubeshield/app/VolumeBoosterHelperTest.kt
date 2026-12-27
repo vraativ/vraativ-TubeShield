@@ -28,4 +28,18 @@ class VolumeBoosterHelperTest {
         assertEquals("Normal (100%)", VolumeBoosterHelper.formatToastLabel(100))
         assertEquals("150% (+50%)", VolumeBoosterHelper.formatToastLabel(150))
     }
+
+    @Test
+    fun computesNativeMillibelsAndWebAudioFallbackGain() {
+        assertEquals(0, VolumeBoosterHelper.targetGainMb(100))
+        assertEquals(300, VolumeBoosterHelper.targetGainMb(125))
+        assertEquals(600, VolumeBoosterHelper.targetGainMb(150))
+        assertEquals(900, VolumeBoosterHelper.targetGainMb(175))
+        assertEquals(1200, VolumeBoosterHelper.targetGainMb(200))
+        assertEquals(1200, VolumeBoosterHelper.targetGainMb(250))
+
+        assertEquals(1.0f, VolumeBoosterHelper.webAudioGainMultiplier(100), 0.001f)
+        assertEquals(2.0f, VolumeBoosterHelper.webAudioGainMultiplier(150), 0.001f)
+        assertEquals(3.0f, VolumeBoosterHelper.webAudioGainMultiplier(200), 0.001f)
+    }
 }

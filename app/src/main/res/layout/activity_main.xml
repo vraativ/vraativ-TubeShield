@@ -20,7 +20,7 @@
             android:background="@color/bg_topbar"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp">
+            android:paddingHorizontal="8dp">
 
             <!-- Shield Dashboard Trigger Pill -->
             <LinearLayout
@@ -34,13 +34,13 @@
                 android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="10dp"
-                android:paddingEnd="8dp">
+                android:paddingStart="9dp"
+                android:paddingEnd="7dp">
 
                 <ImageView
                     android:id="@+id/ivShieldIcon"
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_shield"
                     app:tint="@color/shield_active" />
@@ -49,24 +49,24 @@
                     android:id="@+id/tvShieldTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="5dp"
                     android:text="@string/app_name"
                     android:textColor="@color/text_primary"
-                    android:textSize="13sp"
+                    android:textSize="12.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvBlockedBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="20dp"
-                    android:layout_marginStart="7dp"
+                    android:layout_marginStart="6dp"
                     android:background="@drawable/bg_counter_badge"
                     android:gravity="center"
-                    android:minWidth="22dp"
-                    android:paddingHorizontal="6dp"
+                    android:minWidth="20dp"
+                    android:paddingHorizontal="5dp"
                     android:text="0"
                     android:textColor="@color/counter_badge_text"
-                    android:textSize="11sp"
+                    android:textSize="10.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -75,14 +75,26 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
+            <!-- Watch History Button -->
+            <ImageButton
+                android:id="@+id/btnHistory"
+                android:layout_width="30dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/watch_history_title"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_history"
+                app:tint="@color/text_secondary" />
+
             <!-- Download Button -->
             <ImageButton
                 android:id="@+id/btnDownload"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/download_video"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_download"
                 app:tint="@color/text_secondary" />
@@ -90,44 +102,44 @@
             <!-- Navigation Controls -->
             <ImageButton
                 android:id="@+id/btnBack"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Back"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_back"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnForward"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Forward"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_forward"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnReload"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/refresh_page"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_refresh"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnHome"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="30dp"
+                android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Home"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_home"
                 app:tint="@color/text_secondary" />
