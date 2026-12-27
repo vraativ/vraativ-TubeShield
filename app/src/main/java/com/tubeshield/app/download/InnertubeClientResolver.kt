@@ -129,6 +129,29 @@ object InnertubeClientResolver {
         )
     }
 
+    /**
+     * Fast audio-only stream resolver for Data Saver mode.
+     * Stops at the first Innertube client returning direct audio-only URLs (including 48 kbps
+     * HE-AAC itag 139 and 128 kbps AAC itag 140) so playback starts quickly with minimal overhead.
+     */
+    suspend fun fetchAudioOnlyStreams(videoId: String): List<VideoFormatOption> = withContext(Dispatchers.IO) {
+        val cleanId = videoId.trim()
+        if (!VIDEO_ID_REGEX.matches(cleanId)) return@withContext emptyList()
+
+        val allAudios = mutableListOf<VideoFormatOption>()
+        for (profile in PROFILES) {
+            val parsed = fetchForProfile(cleanId, profile) ?: continue
+            if (parsed.adaptiveAudios.isNotEmpty()) {
+                allAudios.addAll(parsed.adaptiveAudios)
+                // Stop once we have at least one MP4/AAC audio stream for best MediaPlayer compatibility
+                if (allAudios.any { VideoDownloadHelper.isMp4AacAudio(it.mimeType) }) {
+                    break
+                }
+            }
+        }
+        allAudios
+    }
+
     suspend fun fetchProgressiveFormats(
         videoId: String,
         stopOnFirstSuccess: Boolean = false

@@ -51,6 +51,11 @@ class PrefsManager(context: Context) {
             volumeBoostPercent = com.tubeshield.app.player.VolumeBoosterHelper.normalizePercent(
                 prefs.getInt(KEY_VOLUME_BOOST_PERCENT, 100)
             ),
+            audioOnlyMode = prefs.getBoolean(KEY_AUDIO_ONLY_MODE, false),
+            dataSaverBitrate = com.tubeshield.app.player.DataSaverHelper.normalizeBitrateMode(
+                prefs.getString(KEY_DATA_SAVER_BITRATE, com.tubeshield.app.player.DataSaverHelper.BITRATE_ULTRA)
+            ),
+            dataSaverBlockImages = prefs.getBoolean(KEY_DATA_SAVER_BLOCK_IMAGES, false),
             loopVideoEnabled = prefs.getBoolean(KEY_LOOP_VIDEO_ENABLED, false),
             hapticsEnabled = prefs.getBoolean(KEY_HAPTICS_ENABLED, true),
             animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS_ENABLED, true),
@@ -74,6 +79,9 @@ class PrefsManager(context: Context) {
             .putString(KEY_PREFERRED_SHORTS_QUALITY, settings.preferredShortsQuality)
             .putFloat(KEY_DEFAULT_PLAYBACK_SPEED, settings.defaultPlaybackSpeed)
             .putInt(KEY_VOLUME_BOOST_PERCENT, settings.volumeBoostPercent)
+            .putBoolean(KEY_AUDIO_ONLY_MODE, settings.audioOnlyMode)
+            .putString(KEY_DATA_SAVER_BITRATE, com.tubeshield.app.player.DataSaverHelper.normalizeBitrateMode(settings.dataSaverBitrate))
+            .putBoolean(KEY_DATA_SAVER_BLOCK_IMAGES, settings.dataSaverBlockImages)
             .putBoolean(KEY_LOOP_VIDEO_ENABLED, settings.loopVideoEnabled)
             .putBoolean(KEY_HAPTICS_ENABLED, settings.hapticsEnabled)
             .putBoolean(KEY_ANIMATIONS_ENABLED, settings.animationsEnabled)
@@ -178,6 +186,7 @@ class PrefsManager(context: Context) {
             .putLong(KEY_STAT_VIDEO_ADS, 0L)
             .putLong(KEY_STAT_SPONSORS, 0L)
             .putLong(KEY_STAT_SECONDS_BITS, 0.0.toBits())
+            .putLong(KEY_DATA_BYTES_SAVED, 0L)
             .apply()
         synchronized(eventsLock) {
             recentEvents.clear()
@@ -188,6 +197,21 @@ class PrefsManager(context: Context) {
 
     fun setLastUpdateCheckMs(ts: Long) {
         prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, ts).apply()
+    }
+
+    @Synchronized
+    fun getDataBytesSaved(): Long = prefs.getLong(KEY_DATA_BYTES_SAVED, 0L).coerceAtLeast(0L)
+
+    @Synchronized
+    fun addDataBytesSaved(deltaBytes: Long) {
+        if (deltaBytes <= 0L) return
+        val next = (getDataBytesSaved() + deltaBytes).coerceAtLeast(0L)
+        prefs.edit().putLong(KEY_DATA_BYTES_SAVED, next).apply()
+    }
+
+    @Synchronized
+    fun resetDataBytesSaved() {
+        prefs.edit().putLong(KEY_DATA_BYTES_SAVED, 0L).apply()
     }
 
     fun getRecentEvents(): List<BlockedEvent> {
@@ -222,6 +246,10 @@ class PrefsManager(context: Context) {
         private const val KEY_PREFERRED_SHORTS_QUALITY = "preferred_shorts_quality"
         private const val KEY_DEFAULT_PLAYBACK_SPEED = "default_playback_speed"
         private const val KEY_VOLUME_BOOST_PERCENT = "volume_boost_percent"
+        private const val KEY_AUDIO_ONLY_MODE = "audio_only_mode"
+        private const val KEY_DATA_SAVER_BITRATE = "data_saver_bitrate"
+        private const val KEY_DATA_SAVER_BLOCK_IMAGES = "data_saver_block_images"
+        private const val KEY_DATA_BYTES_SAVED = "data_bytes_saved"
         private const val KEY_LOOP_VIDEO_ENABLED = "loop_video_enabled"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
         private const val KEY_ANIMATIONS_ENABLED = "animations_enabled"

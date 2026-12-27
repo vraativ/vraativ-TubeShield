@@ -57,6 +57,10 @@ object LiquidGlassHelper {
                 if (isDark) R.drawable.bg_glass_pill_dark else R.drawable.bg_glass_pill_light
             )
             binding.btnShortsQuality.setBackgroundResource(R.drawable.bg_glass_float_pill)
+            binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_glass_float_pill)
+            binding.audioOnlyBar.setBackgroundResource(
+                if (isDark) R.drawable.bg_glass_card_dark else R.drawable.bg_glass_card_light
+            )
             binding.tvZoomPill.setBackgroundResource(R.drawable.bg_glass_float_pill)
         } else {
             val pillDrawable = ContextCompat.getDrawable(
@@ -65,6 +69,8 @@ object LiquidGlassHelper {
             )
             binding.btnShieldDashboard.background = pillDrawable
             binding.btnShortsQuality.setBackgroundResource(R.drawable.bg_zoom_pill)
+            binding.btnDataSaverPill.setBackgroundResource(R.drawable.bg_zoom_pill)
+            binding.audioOnlyBar.setBackgroundResource(R.drawable.bg_card_rounded)
             binding.tvZoomPill.setBackgroundResource(R.drawable.bg_zoom_pill)
         }
     }
@@ -130,6 +136,7 @@ object LiquidGlassHelper {
         b.sheetHandle.setBackgroundResource(handleBg)
         b.cardMasterStatus.setBackgroundResource(cardBg)
         b.cardWatchHistory.setBackgroundResource(cardBg)
+        b.cardDataSaver.setBackgroundResource(cardBg)
         b.cardStatAds.setBackgroundResource(cardBg)
         b.cardStatVideoAds.setBackgroundResource(cardBg)
         b.cardStatSponsors.setBackgroundResource(cardBg)
@@ -164,6 +171,8 @@ object LiquidGlassHelper {
         listOf(
             b.btnThemeLight,
             b.btnThemeDark,
+            b.btnBitrateUltra,
+            b.btnBitrateStandard,
             b.btnScopeSession,
             b.btnScopeAllTime
         ).forEach { btn ->

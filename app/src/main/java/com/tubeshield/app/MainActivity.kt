@@ -60,6 +60,8 @@ import com.tubeshield.app.download.GalleryDownloader
 import com.tubeshield.app.download.InnertubeClientResolver
 import com.tubeshield.app.download.VideoDownloadHelper
 import com.tubeshield.app.download.VideoFormatOption
+import com.tubeshield.app.player.AudioOnlyPlayer
+import com.tubeshield.app.player.DataSaverHelper
 import com.tubeshield.app.player.NativeVolumeBooster
 import com.tubeshield.app.player.ShortsQualityHelper
 import com.tubeshield.app.service.BackgroundAudioService
@@ -67,6 +69,7 @@ import com.tubeshield.app.sponsorblock.SponsorBlockClient
 import com.tubeshield.app.ui.DashboardBottomSheet
 import com.tubeshield.app.ui.LiquidGlassHelper
 import com.tubeshield.app.ui.MotionHelper
+import com.tubeshield.app.ui.ThumbnailLoader
 import com.tubeshield.app.ui.WatchHistoryBottomSheet
 import com.tubeshield.app.ui.ZoomMath
 import com.tubeshield.app.util.Formatters
@@ -78,11 +81,13 @@ class MainActivity :
     AppCompatActivity(),
     AdBlockBridgeListener,
     DashboardBottomSheet.Callback,
-    WatchHistoryBottomSheet.Callback {
+    WatchHistoryBottomSheet.Callback,
+    AudioOnlyPlayer.Listener {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefsManager: PrefsManager
     private lateinit var watchHistoryStore: WatchHistoryStore
+    private lateinit var audioOnlyPlayer: AudioOnlyPlayer
     private val nativeVolumeBooster = NativeVolumeBooster()
     private val sponsorBlockClient = SponsorBlockClient()
 
@@ -107,12 +112,21 @@ class MainActivity :
     private var isInBackground: Boolean = false
     @Volatile
     private var bgSessionActive: Boolean = false
+    @Volatile
+    private var audioOnlyWebFallbackVideoId: String = ""
+    @Volatile
     private var currentVideoId: String = ""
     @Volatile
     private var isShortsPage: Boolean = false
     private var lastBadgeCountShown: Long = -1L
     private var sponsorFetchJob: Job? = null
+    private var audioResolveJob: Job? = null
     private var pendingDownload: PendingDownload? = null
+    private var userSeekingAudio: Boolean = false
+    private var pendingStartSecondsForVideoId: Pair<String, Int>? = null
+    private var unsavedDataBytesBuffer: Long = 0L
+    private var lastDataFlushMs: Long = 0L
+    private var lastAudioHistorySaveMs: Long = 0L
 
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val badgeUpdatePending = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -155,21 +169,32 @@ class MainActivity :
             when (command) {
                 BackgroundAudioService.CMD_PLAY -> {
                     bgSessionActive = true
-                    updateWebViewKeepAlive()
-                    binding.webView.evaluateJavascript(
-                        "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(true); }",
-                        null
-                    )
+                    if (currentSettings.audioOnlyMode && audioOnlyPlayer.isActiveFor(currentVideoId)) {
+                        audioOnlyPlayer.play()
+                    } else {
+                        updateWebViewKeepAlive()
+                        binding.webView.evaluateJavascript(
+                            "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(true); }",
+                            null
+                        )
+                    }
                 }
                 BackgroundAudioService.CMD_PAUSE -> {
-                    binding.webView.evaluateJavascript(
-                        "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(false); }",
-                        null
-                    )
+                    if (currentSettings.audioOnlyMode && audioOnlyPlayer.isActiveFor(currentVideoId)) {
+                        audioOnlyPlayer.pause()
+                    } else {
+                        binding.webView.evaluateJavascript(
+                            "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(false); }",
+                            null
+                        )
+                    }
                 }
                 BackgroundAudioService.CMD_STOP -> {
                     bgSessionActive = false
                     isVideoPlaying = false
+                    if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+                        audioOnlyPlayer.pause()
+                    }
                     updateWebViewKeepAlive()
                     binding.webView.evaluateJavascript(
                         "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(false); }",
@@ -187,6 +212,7 @@ class MainActivity :
     override fun onCreate(savedInstanceState: Bundle?) {
         prefsManager = PrefsManager(this)
         watchHistoryStore = WatchHistoryStore(this)
+        audioOnlyPlayer = AudioOnlyPlayer(this, this)
         currentSettings = prefsManager.getSettings()
         nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
         AppCompatDelegate.setDefaultNightMode(
@@ -217,10 +243,13 @@ class MainActivity :
         )
 
         setupTopBar()
+        setupAudioOnlyBar()
         setupWebView()
         setupFullscreenZoom()
         setupBackNavigation()
         applyAppTheme(currentSettings.darkModeEnabled)
+        applyWebViewImageBlocking()
+        updateDataSaverPillUi()
         updateWebViewKeepAlive()
 
         if (currentSettings.backgroundAudioEnabled) {
@@ -265,14 +294,15 @@ class MainActivity :
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isVideoPlaying) return
+        val activePlaying = isVideoPlaying || audioOnlyPlayer.isPlaying
+        if (!activePlaying) return
 
         if (currentSettings.backgroundAudioEnabled) {
             enterBackgroundAudioMode()
             return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode && !currentSettings.audioOnlyMode) {
             try {
                 val params = PictureInPictureParams.Builder()
                     .setAspectRatio(Rational(16, 9))
@@ -309,20 +339,34 @@ class MainActivity :
                 "if (window.__tubeShieldSetNativeBoostActive) { window.__tubeShieldSetNativeBoostActive($nativeActive); }",
             null
         )
+        if (currentSettings.audioOnlyMode && audioOnlyPlayer.isActiveFor(currentVideoId)) {
+            binding.btnAudioPlayPause.setImageResource(
+                if (audioOnlyPlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+            )
+        }
     }
 
     override fun onPause() {
         isInBackground = true
         prefsManager.flushPendingStats()
-        binding.webView.evaluateJavascript(
-            "if (window.__tubeShieldFlushHistory) { window.__tubeShieldFlushHistory(); }",
-            null
-        )
-        val keepAliveForBgAudio = currentSettings.backgroundAudioEnabled && (isVideoPlaying || bgSessionActive)
+        flushDataSavedBuffer()
+        if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+            saveAudioOnlyWatchHistory(force = true)
+        } else {
+            binding.webView.evaluateJavascript(
+                "if (window.__tubeShieldFlushHistory) { window.__tubeShieldFlushHistory(); }",
+                null
+            )
+        }
+        val audioPlaying = audioOnlyPlayer.isPlaying || isVideoPlaying
+        val keepAliveForBgAudio = currentSettings.backgroundAudioEnabled && (audioPlaying || bgSessionActive)
         if (keepAliveForBgAudio) {
             nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
             enterBackgroundAudioMode()
         } else {
+            if (audioOnlyPlayer.isPlaying) {
+                audioOnlyPlayer.pause()
+            }
             nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = false)
             updateWebViewKeepAlive()
             if (!isInPictureInPictureModeCompat()) {
@@ -334,8 +378,14 @@ class MainActivity :
 
     override fun onDestroy() {
         sponsorFetchJob?.cancel()
+        audioResolveJob?.cancel()
         mainHandler.removeCallbacks(hideZoomPillRunnable)
         mainHandler.removeCallbacks(viewportResetRunnable)
+        if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+            saveAudioOnlyWatchHistory(force = true)
+        }
+        flushDataSavedBuffer()
+        audioOnlyPlayer.release()
         prefsManager.flushPendingStats()
         watchHistoryStore.flushBlocking()
         nativeVolumeBooster.release()
@@ -361,7 +411,7 @@ class MainActivity :
             null
         )
         // Always start foreground service (even if user muted notifications) so Android keeps playback alive.
-        BackgroundAudioService.start(this, currentVideoTitle, isVideoPlaying)
+        BackgroundAudioService.start(this, currentVideoTitle, isVideoPlaying || audioOnlyPlayer.isPlaying)
     }
 
     private fun updateWebViewKeepAlive() {
@@ -788,8 +838,20 @@ class MainActivity :
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 val settings = currentSettings
+                val url = request?.url?.toString()
+                if (settings.audioOnlyMode && url != null) {
+                    val blockMedia = audioOnlyWebFallbackVideoId != currentVideoId || currentVideoId.isBlank()
+                    if (DataSaverHelper.shouldBlockForDataSaver(
+                            rawUrl = url,
+                            audioOnlyEnabled = true,
+                            blockMediaStreams = blockMedia,
+                            blockImages = settings.dataSaverBlockImages
+                        )
+                    ) {
+                        return AdBlockEngine.createEmptyResponse(isJson = false)
+                    }
+                }
                 if (settings.masterEnabled && settings.blockAdRequestsAndBanners) {
-                    val url = request?.url?.toString()
                     val decision = AdBlockEngine.evaluateUrl(url)
                     if (decision.blocked) {
                         prefsManager.recordNetworkBlock(decision.reason)
@@ -1016,6 +1078,14 @@ class MainActivity :
                 binding.btnShortsQuality.layoutParams = shortsLp
             }
 
+            val dsStart = bars.left + dpToPx(12)
+            val dsLp = binding.btnDataSaverPill.layoutParams as? ViewGroup.MarginLayoutParams
+            if (dsLp != null && (dsLp.topMargin != shortsTop || dsLp.marginStart != dsStart)) {
+                dsLp.topMargin = shortsTop
+                dsLp.marginStart = dsStart
+                binding.btnDataSaverPill.layoutParams = dsLp
+            }
+
             val zoomTop = maxOf(dpToPx(20), cutout.top + dpToPx(8))
             val zoomLp = binding.tvZoomPill.layoutParams as? ViewGroup.MarginLayoutParams
             if (zoomLp != null && zoomLp.topMargin != zoomTop) {
@@ -1078,6 +1148,7 @@ class MainActivity :
         )
         binding.mainContent.visibility = View.VISIBLE
         updateShortsQualityPill(isShortsPage)
+        updateDataSaverPillUi()
         exitFullscreenSystemUi()
         resetWebViewportAfterFullscreen()
         ViewCompat.requestApplyInsets(binding.rootContainer)
@@ -1124,6 +1195,8 @@ class MainActivity :
             put("defaultPlaybackSpeed", s.defaultPlaybackSpeed.toDouble())
             put("volumeBoostPercent", s.volumeBoostPercent)
             put("nativeBoostActive", nativeVolumeBooster.isUsingNativeBoost())
+            put("audioOnlyMode", s.audioOnlyMode)
+            put("audioOnlyWebFallback", audioOnlyWebFallbackVideoId == currentVideoId && currentVideoId.isNotBlank())
             put("loopVideo", s.loopVideoEnabled)
             put("animationsEnabled", s.animationsEnabled)
             if (includeCss) {
@@ -1447,9 +1520,22 @@ class MainActivity :
     override fun onVideoIdChanged(videoId: String) {
         runOnUiThread {
             if (videoId != currentVideoId) {
+                if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+                    saveAudioOnlyWatchHistory(force = true)
+                }
                 currentVideoId = videoId
+                audioOnlyWebFallbackVideoId = ""
                 if (videoId.isBlank()) {
                     watchHistoryStore.markLeftPlayer()
+                    audioResolveJob?.cancel()
+                    audioOnlyPlayer.stop()
+                    binding.audioOnlyBar.visibility = View.GONE
+                } else if (currentSettings.audioOnlyMode) {
+                    val startHint = pendingStartSecondsForVideoId
+                        ?.takeIf { it.first == videoId }
+                        ?.second ?: 0
+                    pendingStartSecondsForVideoId = null
+                    startAudioOnlyForVideo(videoId, startHint)
                 }
                 updateDownloadButtonTint()
                 fetchAndPushSponsorSegments(videoId)
@@ -1464,7 +1550,7 @@ class MainActivity :
         }
         runOnUiThread {
             updateWebViewKeepAlive()
-            if (isInBackground && bgSessionActive && currentSettings.backgroundAudioEnabled) {
+            if (isInBackground && bgSessionActive && currentSettings.backgroundAudioEnabled && !audioOnlyPlayer.isPlaying) {
                 BackgroundAudioService.update(this, currentVideoTitle, isPlaying)
             }
         }
@@ -1492,13 +1578,29 @@ class MainActivity :
         positionSeconds: Int,
         durationSeconds: Int
     ) {
+        val nativeActive = audioOnlyPlayer.isActiveFor(videoId)
+        val effectivePos = if (nativeActive) (audioOnlyPlayer.currentPositionMs() / 1000) else positionSeconds
+        val effectiveDur = if (nativeActive && audioOnlyPlayer.currentDurationMs() > 0) {
+            audioOnlyPlayer.currentDurationMs() / 1000
+        } else {
+            durationSeconds
+        }
+        if (nativeActive) {
+            audioOnlyPlayer.updateMetadata(title, channel)
+            runOnUiThread {
+                if (audioOnlyPlayer.currentTitle.isNotBlank()) {
+                    currentVideoTitle = audioOnlyPlayer.currentTitle
+                    binding.tvAudioTitle.text = audioOnlyPlayer.currentTitle
+                }
+            }
+        }
         val changed = watchHistoryStore.recordOrUpdate(
             videoId = videoId,
             title = title,
             channel = channel,
             isShort = isShort,
-            positionSeconds = positionSeconds,
-            durationSeconds = durationSeconds
+            positionSeconds = effectivePos,
+            durationSeconds = effectiveDur
         )
         if (changed) {
             runOnUiThread {
@@ -1525,6 +1627,9 @@ class MainActivity :
 
     override fun onPlaybackSpeedSelected(speed: Float) {
         applyAndSavePlaybackSpeed(speed)
+        if (::audioOnlyPlayer.isInitialized) {
+            audioOnlyPlayer.setSpeed(speed)
+        }
     }
 
     override fun onVolumeBoostChanged(percent: Int, showToast: Boolean) {
@@ -1563,6 +1668,10 @@ class MainActivity :
     }
 
     override fun onHistoryVideoSelected(item: WatchHistoryItem) {
+        val startSec = DataSaverHelper.parseStartSecondsFromUrl(item.watchUrl)
+        if (startSec > 0) {
+            pendingStartSecondsForVideoId = item.videoId to startSec
+        }
         binding.webView.loadUrl(item.watchUrl)
     }
 
@@ -1573,11 +1682,61 @@ class MainActivity :
     }
 
     override fun onSettingsUpdated(settings: AppSettings) {
-        val prevSponsorKey = "${currentSettings.sponsorBlockEnabled}|${currentSettings.sponsorCategories}"
-        val turnedOnBgAudio = !currentSettings.backgroundAudioEnabled && settings.backgroundAudioEnabled
-        val themeChanged = currentSettings.darkModeEnabled != settings.darkModeEnabled
-        val glassChanged = currentSettings.liquidGlassEnabled != settings.liquidGlassEnabled
+        val prevSettings = currentSettings
+        val prevSponsorKey = "${prevSettings.sponsorBlockEnabled}|${prevSettings.sponsorCategories}"
+        val turnedOnBgAudio = !prevSettings.backgroundAudioEnabled && settings.backgroundAudioEnabled
+        val themeChanged = prevSettings.darkModeEnabled != settings.darkModeEnabled
+        val glassChanged = prevSettings.liquidGlassEnabled != settings.liquidGlassEnabled
+        val audioOnlyChanged = prevSettings.audioOnlyMode != settings.audioOnlyMode
+        val bitrateChanged = prevSettings.dataSaverBitrate != settings.dataSaverBitrate
+        val blockImagesChanged = prevSettings.dataSaverBlockImages != settings.dataSaverBlockImages
+        val loopChanged = prevSettings.loopVideoEnabled != settings.loopVideoEnabled
+        val speedChanged = prevSettings.defaultPlaybackSpeed != settings.defaultPlaybackSpeed
         currentSettings = settings
+
+        if (loopChanged) {
+            audioOnlyPlayer.setLooping(settings.loopVideoEnabled)
+        }
+        if (speedChanged) {
+            audioOnlyPlayer.setSpeed(settings.defaultPlaybackSpeed)
+        }
+
+        if (audioOnlyChanged || blockImagesChanged) {
+            applyWebViewImageBlocking()
+            updateDataSaverPillUi()
+        }
+
+        if (audioOnlyChanged) {
+            if (settings.audioOnlyMode) {
+                val label = DataSaverHelper.targetKbpsLabel(settings.dataSaverBitrate)
+                Toast.makeText(this, getString(R.string.data_saver_enabled_toast, label), Toast.LENGTH_SHORT).show()
+                if (currentVideoId.isNotBlank()) {
+                    // Read current WebView timestamp so we continue cleanly in Audio-Only mode
+                    binding.webView.evaluateJavascript(
+                        "window.__tubeShieldGetCurrentMeta ? window.__tubeShieldGetCurrentMeta() : ''"
+                    ) { raw ->
+                        val meta = try {
+                            val txt = decodeJsStringResult(raw)
+                            if (txt.isNotBlank()) JSONObject(txt) else null
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val posSec = meta?.optInt("positionSeconds", 0)?.coerceAtLeast(0) ?: 0
+                        if (currentVideoId.isNotBlank() && currentSettings.audioOnlyMode) {
+                            startAudioOnlyForVideo(currentVideoId, posSec)
+                        }
+                    }
+                }
+            } else {
+                disableAudioOnlyAndResumeVideo(showToast = true)
+            }
+        } else if (bitrateChanged && settings.audioOnlyMode) {
+            updateDataSaverPillUi()
+            if (currentVideoId.isNotBlank()) {
+                val posSec = audioOnlyPlayer.currentPositionMs() / 1000
+                startAudioOnlyForVideo(currentVideoId, posSec)
+            }
+        }
 
         if (themeChanged) {
             applyAppTheme(settings.darkModeEnabled)
@@ -1616,6 +1775,319 @@ class MainActivity :
         val newSponsorKey = "${settings.sponsorBlockEnabled}|${settings.sponsorCategories}"
         if (prevSponsorKey != newSponsorKey && currentVideoId.isNotBlank()) {
             fetchAndPushSponsorSegments(currentVideoId)
+        }
+    }
+
+    // ---- Audio-Only Full Data Saver Player ----
+
+    private fun setupAudioOnlyBar() {
+        val animEnabled = { currentSettings.animationsEnabled }
+        val hapticsEnabled = { currentSettings.hapticsEnabled }
+        listOf(
+            binding.btnDataSaverPill,
+            binding.btnAudioPlayPause,
+            binding.btnAudioBack10,
+            binding.btnAudioFwd10,
+            binding.btnAudioBitrate,
+            binding.btnAudioSwitchVideo
+        ).forEach { v -> MotionHelper.attachPressSpring(v, animEnabled, hapticsEnabled) }
+
+        binding.btnDataSaverPill.setOnClickListener {
+            openDashboard()
+        }
+        binding.btnAudioPlayPause.setOnClickListener {
+            audioOnlyPlayer.togglePlayPause()
+        }
+        binding.btnAudioBack10.setOnClickListener {
+            audioOnlyPlayer.seekByMs(-10_000)
+        }
+        binding.btnAudioFwd10.setOnClickListener {
+            audioOnlyPlayer.seekByMs(10_000)
+        }
+        binding.btnAudioBitrate.setOnClickListener {
+            val nextMode = if (currentSettings.dataSaverBitrate == DataSaverHelper.BITRATE_ULTRA) {
+                DataSaverHelper.BITRATE_STANDARD
+            } else {
+                DataSaverHelper.BITRATE_ULTRA
+            }
+            val updated = currentSettings.copy(dataSaverBitrate = nextMode)
+            currentSettings = updated
+            prefsManager.saveSettings(updated)
+            updateDataSaverPillUi()
+            if (currentVideoId.isNotBlank()) {
+                val posSec = audioOnlyPlayer.currentPositionMs() / 1000
+                startAudioOnlyForVideo(currentVideoId, posSec)
+            }
+        }
+        binding.btnAudioSwitchVideo.setOnClickListener {
+            val updated = currentSettings.copy(audioOnlyMode = false)
+            currentSettings = updated
+            prefsManager.saveSettings(updated)
+            applyWebViewImageBlocking()
+            updateDataSaverPillUi()
+            disableAudioOnlyAndResumeVideo(showToast = true)
+        }
+        binding.seekAudioProgress.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val dur = audioOnlyPlayer.currentDurationMs()
+                    if (dur > 0) {
+                        val targetMs = (dur.toLong() * progress.toLong() / 1000L).toInt()
+                        binding.tvAudioElapsed.text = com.tubeshield.app.data.WatchHistoryHelper.formatVideoDuration(targetMs / 1000)
+                    }
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
+                userSeekingAudio = true
+            }
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
+                userSeekingAudio = false
+                val dur = audioOnlyPlayer.currentDurationMs()
+                val progress = seekBar?.progress ?: 0
+                if (dur > 0) {
+                    val targetMs = (dur.toLong() * progress.toLong() / 1000L).toInt()
+                    audioOnlyPlayer.seekToMs(targetMs)
+                }
+            }
+        })
+    }
+
+    private fun applyWebViewImageBlocking() {
+        val blockImages = currentSettings.audioOnlyMode && currentSettings.dataSaverBlockImages
+        binding.webView.settings.apply {
+            blockNetworkImage = blockImages
+            loadsImagesAutomatically = !blockImages
+        }
+        binding.ivAudioThumb.visibility = if (blockImages) View.GONE else View.VISIBLE
+    }
+
+    private fun updateDataSaverPillUi() {
+        val enabled = currentSettings.audioOnlyMode
+        val kbpsShort = if (currentSettings.dataSaverBitrate == DataSaverHelper.BITRATE_STANDARD) "128k" else "48k"
+        binding.btnDataSaverPill.text = getString(R.string.data_saver_pill_on, kbpsShort)
+        binding.btnAudioBitrate.text = kbpsShort
+        MotionHelper.animatePillVisibility(
+            binding.btnDataSaverPill,
+            show = enabled && customView == null,
+            enabled = currentSettings.animationsEnabled
+        )
+        if (!enabled) {
+            binding.audioOnlyBar.visibility = View.GONE
+        }
+    }
+
+    private fun startAudioOnlyForVideo(videoId: String, startSeconds: Int = 0) {
+        audioResolveJob?.cancel()
+        audioOnlyWebFallbackVideoId = ""
+        binding.audioOnlyBar.visibility = View.VISIBLE
+        binding.tvAudioTitle.text = currentVideoTitle.ifBlank { getString(R.string.data_saver_loading) }
+        binding.tvAudioSubtitle.text = getString(R.string.data_saver_loading)
+        binding.btnAudioPlayPause.setImageResource(R.drawable.ic_pause)
+        binding.seekAudioProgress.progress = 0
+        binding.tvAudioElapsed.text = com.tubeshield.app.data.WatchHistoryHelper.formatVideoDuration(startSeconds)
+        binding.tvAudioDuration.text = "0:00"
+
+        if (!currentSettings.dataSaverBlockImages) {
+            ThumbnailLoader.load(
+                binding.ivAudioThumb,
+                com.tubeshield.app.data.WatchHistoryHelper.buildThumbnailUrl(videoId)
+            )
+        } else {
+            binding.ivAudioThumb.visibility = View.GONE
+        }
+
+        // Immediately silence WebView video & block video segments
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, false); }",
+            null
+        )
+
+        audioResolveJob = lifecycleScope.launch {
+            val candidates = InnertubeClientResolver.fetchAudioOnlyStreams(videoId)
+            if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode || currentVideoId != videoId) {
+                return@launch
+            }
+            val chosen = DataSaverHelper.pickBestAudioStream(candidates, currentSettings.dataSaverBitrate)
+            if (chosen == null) {
+                fallbackAudioOnlyToLowQualityWeb(videoId)
+                return@launch
+            }
+
+            binding.webView.evaluateJavascript(
+                "window.__tubeShieldGetCurrentMeta ? window.__tubeShieldGetCurrentMeta() : ''"
+            ) { raw ->
+                if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode || currentVideoId != videoId) {
+                    return@evaluateJavascript
+                }
+                val meta = try {
+                    val txt = decodeJsStringResult(raw)
+                    if (txt.isNotBlank()) JSONObject(txt) else null
+                } catch (_: Exception) {
+                    null
+                }
+                val title = meta?.optString("title", "").orEmpty().ifBlank { currentVideoTitle }
+                val channel = meta?.optString("channel", "").orEmpty()
+                val startSec = if (startSeconds > 0) startSeconds else (meta?.optInt("positionSeconds", 0) ?: 0)
+                if (title.isNotBlank()) {
+                    currentVideoTitle = title
+                    binding.tvAudioTitle.text = title
+                }
+                audioOnlyPlayer.playStream(
+                    option = chosen,
+                    videoId = videoId,
+                    title = title,
+                    channel = channel,
+                    startSeconds = startSec,
+                    loop = currentSettings.loopVideoEnabled,
+                    speed = currentSettings.defaultPlaybackSpeed
+                )
+                val kbps = if (chosen.audioKbps > 0) chosen.audioKbps else 48
+                val savePct = DataSaverHelper.estimateSavingsPercent(kbps)
+                val totalSaved = DataSaverHelper.formatDataSaved(prefsManager.getDataBytesSaved() + unsavedDataBytesBuffer)
+                binding.tvAudioSubtitle.text = "${kbps} kbps · ~${savePct}% saved · Total $totalSaved"
+            }
+        }
+    }
+
+    private fun fallbackAudioOnlyToLowQualityWeb(videoId: String) {
+        audioOnlyPlayer.stop()
+        audioOnlyWebFallbackVideoId = videoId
+        binding.audioOnlyBar.visibility = View.GONE
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, true); }",
+            null
+        )
+        Toast.makeText(this, R.string.data_saver_fallback_144p, Toast.LENGTH_LONG).show()
+    }
+
+    private fun disableAudioOnlyAndResumeVideo(showToast: Boolean) {
+        audioResolveJob?.cancel()
+        val vid = currentVideoId
+        val posSec = if (audioOnlyPlayer.isActiveFor(vid)) {
+            saveAudioOnlyWatchHistory(force = true)
+            audioOnlyPlayer.currentPositionMs() / 1000
+        } else {
+            0
+        }
+        flushDataSavedBuffer()
+        audioOnlyPlayer.stop()
+        audioOnlyWebFallbackVideoId = ""
+        binding.audioOnlyBar.visibility = View.GONE
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(false, false); }",
+            null
+        )
+        if (showToast) {
+            Toast.makeText(this, R.string.data_saver_disabled_toast, Toast.LENGTH_SHORT).show()
+        }
+        if (vid.isNotBlank() && !isShortsPage) {
+            binding.webView.loadUrl(DataSaverHelper.buildSeekUrl(vid, posSec))
+        } else if (vid.isNotBlank()) {
+            binding.webView.reload()
+        }
+    }
+
+    private fun saveAudioOnlyWatchHistory(force: Boolean) {
+        val vid = audioOnlyPlayer.currentVideoId
+        if (vid.isBlank()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && now - lastAudioHistorySaveMs < 10_000L) return
+        lastAudioHistorySaveMs = now
+        val posSec = audioOnlyPlayer.currentPositionMs() / 1000
+        val durSec = audioOnlyPlayer.currentDurationMs() / 1000
+        watchHistoryStore.recordOrUpdate(
+            videoId = vid,
+            title = audioOnlyPlayer.currentTitle,
+            channel = audioOnlyPlayer.currentChannel,
+            isShort = isShortsPage,
+            positionSeconds = posSec,
+            durationSeconds = durSec
+        )
+    }
+
+    private fun flushDataSavedBuffer() {
+        if (unsavedDataBytesBuffer > 0L) {
+            val delta = unsavedDataBytesBuffer
+            unsavedDataBytesBuffer = 0L
+            prefsManager.addDataBytesSaved(delta)
+        }
+    }
+
+    // ---- AudioOnlyPlayer.Listener ----
+
+    override fun onAudioStateChanged(isPlaying: Boolean, videoId: String, title: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            binding.btnAudioPlayPause.setImageResource(
+                if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+            )
+            if (title.isNotBlank()) {
+                currentVideoTitle = title
+                binding.tvAudioTitle.text = title
+            }
+            if (videoId.isNotBlank()) {
+                saveAudioOnlyWatchHistory(force = true)
+            }
+            if (isInBackground && bgSessionActive && currentSettings.backgroundAudioEnabled) {
+                BackgroundAudioService.update(this, currentVideoTitle, isPlaying)
+            }
+        }
+    }
+
+    override fun onAudioProgress(
+        videoId: String,
+        positionMs: Int,
+        durationMs: Int,
+        kbps: Int,
+        isBuffering: Boolean
+    ) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode) return@runOnUiThread
+            if (!userSeekingAudio && durationMs > 0) {
+                val pct = ((positionMs.toLong() * 1000L) / durationMs.toLong()).toInt().coerceIn(0, 1000)
+                binding.seekAudioProgress.progress = pct
+            }
+            binding.tvAudioElapsed.text = com.tubeshield.app.data.WatchHistoryHelper.formatVideoDuration(positionMs / 1000)
+            binding.tvAudioDuration.text = if (durationMs > 0) {
+                com.tubeshield.app.data.WatchHistoryHelper.formatVideoDuration(durationMs / 1000)
+            } else {
+                "0:00"
+            }
+            val savePct = DataSaverHelper.estimateSavingsPercent(kbps)
+            val totalSaved = DataSaverHelper.formatDataSaved(prefsManager.getDataBytesSaved() + unsavedDataBytesBuffer)
+            binding.tvAudioSubtitle.text = if (isBuffering) {
+                getString(R.string.data_saver_loading)
+            } else {
+                "${kbps} kbps · ~${savePct}% saved · Total $totalSaved"
+            }
+            saveAudioOnlyWatchHistory(force = false)
+        }
+    }
+
+    override fun onAudioDataSavedTick(elapsedSeconds: Double, kbps: Int) {
+        val delta = DataSaverHelper.estimateBytesSaved(elapsedSeconds, kbps)
+        unsavedDataBytesBuffer += delta
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastDataFlushMs >= 5_000L) {
+            lastDataFlushMs = now
+            flushDataSavedBuffer()
+        }
+    }
+
+    override fun onAudioCompleted(videoId: String) {
+        runOnUiThread {
+            flushDataSavedBuffer()
+            saveAudioOnlyWatchHistory(force = true)
+            binding.btnAudioPlayPause.setImageResource(R.drawable.ic_play)
+        }
+    }
+
+    override fun onAudioError(videoId: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (currentSettings.audioOnlyMode && videoId == currentVideoId) {
+                fallbackAudioOnlyToLowQualityWeb(videoId)
+            }
         }
     }
 

@@ -93,6 +93,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             listOf(
                 binding.cardMasterStatus,
                 binding.cardWatchHistory,
+                binding.cardDataSaver,
                 binding.rowVideoQuality,
                 binding.rowShortsQuality,
                 binding.rowPlaybackSpeed,
@@ -176,6 +177,22 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         } else {
             val word = if (historyCount == 1) "video" else "videos"
             "${getString(R.string.watch_history_card_count, historyCount, word)} · Kept until cleared"
+        }
+
+        // Audio-Only Full Data Saver
+        b.switchAudioOnly.isChecked = settings.audioOnlyMode
+        b.switchBlockImages.isChecked = settings.dataSaverBlockImages
+        b.containerDataSaverOptions.visibility = if (settings.audioOnlyMode) View.VISIBLE else View.GONE
+        val isStd = settings.dataSaverBitrate == com.tubeshield.app.player.DataSaverHelper.BITRATE_STANDARD
+        b.toggleDataSaverBitrate.check(if (isStd) R.id.btnBitrateStandard else R.id.btnBitrateUltra)
+        val savedBytes = prefsManager.getDataBytesSaved()
+        b.tvDataSaverSummary.text = if (savedBytes > 0L) {
+            getString(
+                R.string.data_saver_saved_summary,
+                com.tubeshield.app.player.DataSaverHelper.formatDataSaved(savedBytes)
+            )
+        } else {
+            getString(R.string.data_saver_desc)
         }
 
         // Appearance, Quality & Speed
@@ -322,6 +339,25 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         }
         b.cardWatchHistory.setOnClickListener(openHistory)
         b.btnOpenWatchHistory.setOnClickListener(openHistory)
+
+        b.switchAudioOnly.setOnCheckedChangeListener { v, _ ->
+            if (!updatingUi) {
+                hapticTick(v)
+                persistCurrentSettings()
+            }
+        }
+        b.switchBlockImages.setOnCheckedChangeListener { v, _ ->
+            if (!updatingUi) {
+                hapticTick(v)
+                persistCurrentSettings()
+            }
+        }
+        b.toggleDataSaverBitrate.addOnButtonCheckedListener { view, _, isChecked ->
+            if (isChecked && !updatingUi) {
+                hapticTick(view)
+                persistCurrentSettings()
+            }
+        }
 
         b.toggleThemeMode.addOnButtonCheckedListener { view, _, isChecked ->
             if (isChecked && !updatingUi) {
@@ -506,6 +542,13 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             preferredShortsQuality = selectedShortsQuality,
             defaultPlaybackSpeed = selectedSpeed,
             volumeBoostPercent = selectedVolumeBoost,
+            audioOnlyMode = b.switchAudioOnly.isChecked,
+            dataSaverBitrate = if (b.toggleDataSaverBitrate.checkedButtonId == R.id.btnBitrateStandard) {
+                com.tubeshield.app.player.DataSaverHelper.BITRATE_STANDARD
+            } else {
+                com.tubeshield.app.player.DataSaverHelper.BITRATE_ULTRA
+            },
+            dataSaverBlockImages = b.switchBlockImages.isChecked,
             loopVideoEnabled = b.switchLoopVideo.isChecked,
             hapticsEnabled = b.switchHaptics.isChecked,
             animationsEnabled = b.switchAnimations.isChecked,
