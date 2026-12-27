@@ -38,11 +38,40 @@ jobs:
         with:
           gradle-version: "8.8"
 
-      - name: Run unit tests & build APK
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+      - name: Decode permanent release keystore
+        env:
+          TUBESHIELD_KEYSTORE_BASE64: ${{ secrets.TUBESHIELD_KEYSTORE_BASE64 }}
+          TUBESHIELD_KEYSTORE_PASSWORD: ${{ secrets.TUBESHIELD_KEYSTORE_PASSWORD }}
+          TUBESHIELD_KEY_ALIAS: ${{ secrets.TUBESHIELD_KEY_ALIAS }}
+          TUBESHIELD_KEY_PASSWORD: ${{ secrets.TUBESHIELD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TUBESHIELD_KEYSTORE_BASE64" ] || [ -z "$TUBESHIELD_KEYSTORE_PASSWORD" ] || [ -z "$TUBESHIELD_KEY_ALIAS" ] || [ -z "$TUBESHIELD_KEY_PASSWORD" ]; then
+            echo "::error::Missing TubeShield release signing secrets!"
+            exit 1
+          fi
+          KS_FILE="$RUNNER_TEMP/tubeshield-release.jks"
+          printf "%s" "$TUBESHIELD_KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+          test -s "$KS_FILE"
+          echo "TUBESHIELD_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
 
-      - name: Rename APK for release
-        run: cp app/build/outputs/apk/debug/app-debug.apk TubeShield-${{ github.ref_name }}.apk
+      - name: Run unit tests & build signed release APK
+        env:
+          TUBESHIELD_KEYSTORE_PASSWORD: ${{ secrets.TUBESHIELD_KEYSTORE_PASSWORD }}
+          TUBESHIELD_KEY_ALIAS: ${{ secrets.TUBESHIELD_KEY_ALIAS }}
+          TUBESHIELD_KEY_PASSWORD: ${{ secrets.TUBESHIELD_KEY_PASSWORD }}
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Verify APK signature & rename for release
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_PATH"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs "$APK_PATH"
+          cp "$APK_PATH" "TubeShield-${{ github.ref_name }}.apk"
+
+      - name: Cleanup temp keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tubeshield-release.jks"
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
