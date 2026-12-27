@@ -154,6 +154,26 @@
     <string name="music_repeat_off">Repeat Track OFF</string>
     <string name="music_search_song">Search Song</string>
     <string name="music_data_used_strip">Audio Data: %1$s · Live: %2$s · Session: %3$s</string>
+    <string name="music_mode_title">Music Mode</string>
+    <string name="music_mode_subtitle">Data Saver · Audio Only · 0% Video</string>
+    <string name="music_back_youtube">Back to YouTube</string>
+    <string name="music_search_hint">Search songs, artists, albums…</string>
+    <string name="music_tab_discover">Discover</string>
+    <string name="music_tab_favorites">Favorites</string>
+    <string name="music_tab_recent">Recent</string>
+    <string name="music_tab_upnext">Up Next</string>
+    <string name="music_pick_song">Tap any song to play</string>
+    <string name="music_empty_discover">No songs found. Try searching another song or artist.</string>
+    <string name="music_empty_favorites">No favorite songs yet. Tap the heart icon to save songs here.</string>
+    <string name="music_empty_recent">No recently played songs yet.</string>
+    <string name="music_empty_upnext">Play a song to load Up Next tracks.</string>
+    <string name="music_favorite">Favorite</string>
+    <string name="music_favorite_added">Added to Favorites</string>
+    <string name="music_favorite_removed">Removed from Favorites</string>
+    <string name="music_sleep_timer">Sleep Timer</string>
+    <string name="music_timer_off">Sleep timer OFF</string>
+    <string name="music_timer_set">Sleep timer set for %1$d min</string>
+    <string name="music_timer_done">Sleep timer ended — paused</string>
     <string name="splash_title">YouTube</string>
     <string name="splash_subtitle">Developed by Pratik</string>
 </resources>

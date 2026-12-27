@@ -182,6 +182,27 @@ class MainActivity :
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
+    private val musicModeLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            currentSettings = prefsManager.getSettings()
+            applyWebViewImageBlocking()
+            updateDataSaverPillUi()
+            binding.webView.evaluateJavascript(
+                "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(false, false); }",
+                null
+            )
+            val resumeId = result.data
+                ?.getStringExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_RESUME_VIDEO_ID)
+                .orEmpty()
+                .trim()
+            val resumePos = result.data
+                ?.getIntExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_RESUME_POS_SEC, 0)
+                ?: 0
+            if (resumeId.isNotBlank()) {
+                binding.webView.loadUrl(DataSaverHelper.buildSeekUrl(resumeId, resumePos))
+            }
+        }
+
     private val storagePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val pending = pendingDownload
@@ -2211,13 +2232,18 @@ class MainActivity :
 
         if (audioOnlyChanged) {
             if (settings.audioOnlyMode) {
-                val label = DataSaverHelper.targetKbpsLabel(settings.dataSaverBitrate)
-                Toast.makeText(this, getString(R.string.data_saver_enabled_toast, label), Toast.LENGTH_SHORT).show()
+                audioResolveJob?.cancel()
+                audioOnlyPlayer.stop()
+                stopAllMusicAnimations()
+                binding.audioOnlyBar.visibility = View.GONE
+                binding.floatingMusicBubble.visibility = View.GONE
                 binding.webView.evaluateJavascript(
                     "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, false); }",
                     null
                 )
-                // Read current WebView metadata & timestamp so ANY open video auto-converts to audio immediately
+                (supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet)
+                    ?.dismissAllowingStateLoss()
+                // Hand off current video & timestamp if one is open, then enter standalone Music Mode screen
                 binding.webView.evaluateJavascript(
                     "window.__tubeShieldGetCurrentMeta ? window.__tubeShieldGetCurrentMeta() : ''"
                 ) { raw ->
@@ -2229,13 +2255,16 @@ class MainActivity :
                     }
                     val detectedId = meta?.optString("videoId", "").orEmpty().trim()
                     val targetId = currentVideoId.ifBlank { detectedId }
-                    if (currentVideoId.isBlank() && detectedId.isNotBlank()) {
-                        currentVideoId = detectedId
-                    }
+                    val title = meta?.optString("title", "").orEmpty().ifBlank { currentVideoTitle }
                     val posSec = meta?.optInt("positionSeconds", 0)?.coerceAtLeast(0) ?: 0
-                    if (targetId.isNotBlank() && currentSettings.audioOnlyMode) {
-                        startAudioOnlyForVideo(targetId, posSec)
+                    val intent = Intent(this, com.tubeshield.app.music.MusicModeActivity::class.java).apply {
+                        if (targetId.isNotBlank()) {
+                            putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_VIDEO_ID, targetId)
+                            putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_TITLE, title)
+                            putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_START_SEC, posSec)
+                        }
                     }
+                    musicModeLauncher.launch(intent)
                 }
             } else {
                 disableAudioOnlyAndResumeVideo(showToast = true)

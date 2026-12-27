@@ -353,4 +353,156 @@ object InnertubeClientResolver {
         val filtered = candidates.filter { seenUrls.add(it.url) }
         return VideoDownloadHelper.sortFormats(filtered)
     }
+
+    /**
+     * Lightweight online music search via Innertube /search (zero WebView / zero video bytes).
+     */
+    suspend fun searchMusicTracks(query: String, limit: Int = 20): List<com.tubeshield.app.music.MusicTrack> =
+        withContext(Dispatchers.IO) {
+            val q = query.trim()
+            if (q.isBlank()) return@withContext emptyList()
+            val payload = JSONObject().apply {
+                put(
+                    "context",
+                    JSONObject().put(
+                        "client",
+                        JSONObject()
+                            .put("clientName", "WEB")
+                            .put("clientVersion", "2.20250101.00.00")
+                            .put("hl", "en")
+                            .put("gl", "IN")
+                    )
+                )
+                put("query", q)
+            }.toString()
+            val raw = postInnertubeJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", payload)
+                ?: return@withContext emptyList()
+            parseMusicTracksFromJson(raw, excludeVideoId = "", limit = limit)
+        }
+
+    /**
+     * Lightweight online related/up-next song lookup via Innertube /next (zero WebView / zero video bytes).
+     */
+    suspend fun fetchRelatedMusicTracks(videoId: String, limit: Int = 20): List<com.tubeshield.app.music.MusicTrack> =
+        withContext(Dispatchers.IO) {
+            val cleanId = videoId.trim()
+            if (!VIDEO_ID_REGEX.matches(cleanId)) return@withContext emptyList()
+            val payload = JSONObject().apply {
+                put(
+                    "context",
+                    JSONObject().put(
+                        "client",
+                        JSONObject()
+                            .put("clientName", "WEB")
+                            .put("clientVersion", "2.20250101.00.00")
+                            .put("hl", "en")
+                            .put("gl", "IN")
+                    )
+                )
+                put("videoId", cleanId)
+            }.toString()
+            val raw = postInnertubeJson("https://www.youtube.com/youtubei/v1/next?prettyPrint=false", payload)
+                ?: return@withContext emptyList()
+            parseMusicTracksFromJson(raw, excludeVideoId = cleanId, limit = limit)
+        }
+
+    private fun postInnertubeJson(endpoint: String, jsonPayload: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-YouTube-Client-Name", "1")
+                setRequestProperty("X-YouTube-Client-Version", "2.20250101.00.00")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(jsonPayload) }
+            if (conn.responseCode !in 200..299) return null
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    internal fun parseMusicTracksFromJson(
+        rawJson: String,
+        excludeVideoId: String,
+        limit: Int
+    ): List<com.tubeshield.app.music.MusicTrack> {
+        val out = ArrayList<com.tubeshield.app.music.MusicTrack>(limit.coerceAtMost(24))
+        val seen = HashSet<String>()
+        if (excludeVideoId.isNotBlank()) seen.add(excludeVideoId)
+        try {
+            walkForMusicTracks(JSONObject(rawJson), out, seen, limit, depth = 0)
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun walkForMusicTracks(
+        node: Any?,
+        out: MutableList<com.tubeshield.app.music.MusicTrack>,
+        seen: MutableSet<String>,
+        limit: Int,
+        depth: Int
+    ) {
+        if (node == null || out.size >= limit || depth > 22) return
+        when (node) {
+            is JSONObject -> {
+                val renderer = node.optJSONObject("videoRenderer")
+                    ?: node.optJSONObject("compactVideoRenderer")
+                    ?: node.optJSONObject("playlistPanelVideoRenderer")
+                if (renderer != null) {
+                    val vid = renderer.optString("videoId", "").trim()
+                    val title = extractInnertubeText(renderer.optJSONObject("title")).trim()
+                    if (VIDEO_ID_REGEX.matches(vid) && title.isNotBlank() && seen.add(vid)) {
+                        val channel = extractInnertubeText(
+                            renderer.optJSONObject("ownerText")
+                                ?: renderer.optJSONObject("longBylineText")
+                                ?: renderer.optJSONObject("shortBylineText")
+                        ).trim()
+                        val duration = extractInnertubeText(renderer.optJSONObject("lengthText")).trim()
+                        out.add(
+                            com.tubeshield.app.music.MusicTrack(
+                                videoId = vid,
+                                title = title,
+                                channel = channel,
+                                durationText = duration
+                            )
+                        )
+                        if (out.size >= limit) return
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext() && out.size < limit) {
+                    val k = keys.next()
+                    walkForMusicTracks(node.opt(k), out, seen, limit, depth + 1)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    if (out.size >= limit) return
+                    walkForMusicTracks(node.opt(i), out, seen, limit, depth + 1)
+                }
+            }
+        }
+    }
+
+    private fun extractInnertubeText(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val simple = obj.optString("simpleText", "")
+        if (simple.isNotBlank()) return simple
+        val runs = obj.optJSONArray("runs") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until runs.length()) {
+            val part = runs.optJSONObject(i)?.optString("text", "").orEmpty()
+            sb.append(part)
+        }
+        return sb.toString()
+    }
 }

@@ -73,5 +73,12 @@
                 <data android:scheme="https" android:host="youtu.be" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".music.MusicModeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
