@@ -161,7 +161,13 @@ class BackgroundAudioService : Service() {
     }
 
     private fun buildNotification(title: String, playing: Boolean): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
+        val inMusicMode = com.tubeshield.app.data.PrefsManager(this).getSettings().audioOnlyMode
+        val targetActivity = if (inMusicMode) {
+            com.tubeshield.app.music.MusicModeActivity::class.java
+        } else {
+            MainActivity::class.java
+        }
+        val openIntent = Intent(this, targetActivity).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val contentPendingIntent = PendingIntent.getActivity(

@@ -182,6 +182,8 @@ class MainActivity :
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
+    private var pendingOpenMusicModeOnSplashEnd: Boolean = false
+
     private val musicModeLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             currentSettings = prefsManager.getSettings()
@@ -200,6 +202,8 @@ class MainActivity :
                 ?: 0
             if (resumeId.isNotBlank()) {
                 binding.webView.loadUrl(DataSaverHelper.buildSeekUrl(resumeId, resumePos))
+            } else if (binding.webView.url.isNullOrBlank()) {
+                binding.webView.loadUrl(HOME_URL)
             }
         }
 
@@ -352,8 +356,16 @@ class MainActivity :
             requestNotificationPermissionIfNeeded()
         }
 
-        val initialUrl = extractSupportedIntentUrl(intent) ?: HOME_URL
-        binding.webView.loadUrl(initialUrl)
+        val intentUrl = extractSupportedIntentUrl(intent)
+        if (currentSettings.audioOnlyMode && intentUrl == null) {
+            if (savedInstanceState == null) {
+                pendingOpenMusicModeOnSplashEnd = true
+            } else {
+                openStandaloneMusicMode()
+            }
+        } else {
+            binding.webView.loadUrl(intentUrl ?: HOME_URL)
+        }
 
         mainHandler.postDelayed({
             if (!isFinishing && !isDestroyed) {
@@ -437,8 +449,25 @@ class MainActivity :
             .withLayer()
             .withEndAction {
                 overlay.visibility = View.GONE
+                if (pendingOpenMusicModeOnSplashEnd) {
+                    pendingOpenMusicModeOnSplashEnd = false
+                    openStandaloneMusicMode()
+                }
             }
             .start()
+    }
+
+    private fun openStandaloneMusicMode(videoId: String = "", title: String = "", startSec: Int = 0) {
+        if (isFinishing || isDestroyed) return
+        val intent = Intent(this, com.tubeshield.app.music.MusicModeActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            if (videoId.isNotBlank()) {
+                putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_VIDEO_ID, videoId)
+                putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_TITLE, title)
+                putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_START_SEC, startSec)
+            }
+        }
+        musicModeLauncher.launch(intent)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -462,8 +491,11 @@ class MainActivity :
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractSupportedIntentUrl(intent)?.let { url ->
-            binding.webView.loadUrl(url)
+        val deepLinkUrl = extractSupportedIntentUrl(intent)
+        if (deepLinkUrl != null) {
+            binding.webView.loadUrl(deepLinkUrl)
+        } else if (prefsManager.getSettings().audioOnlyMode) {
+            openStandaloneMusicMode()
         }
     }
 
@@ -505,9 +537,12 @@ class MainActivity :
         super.onResume()
         isInBackground = false
         bgSessionActive = false
+        currentSettings = prefsManager.getSettings()
         val nativeActive = nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
         updateWebViewKeepAlive()
-        BackgroundAudioService.stop(this)
+        if (!currentSettings.audioOnlyMode) {
+            BackgroundAudioService.stop(this)
+        }
         binding.webView.onResume()
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldOnAppBackgrounded) { window.__tubeShieldOnAppBackgrounded(false); } " +
@@ -2257,14 +2292,7 @@ class MainActivity :
                     val targetId = currentVideoId.ifBlank { detectedId }
                     val title = meta?.optString("title", "").orEmpty().ifBlank { currentVideoTitle }
                     val posSec = meta?.optInt("positionSeconds", 0)?.coerceAtLeast(0) ?: 0
-                    val intent = Intent(this, com.tubeshield.app.music.MusicModeActivity::class.java).apply {
-                        if (targetId.isNotBlank()) {
-                            putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_VIDEO_ID, targetId)
-                            putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_TITLE, title)
-                            putExtra(com.tubeshield.app.music.MusicModeActivity.EXTRA_INITIAL_START_SEC, posSec)
-                        }
-                    }
-                    musicModeLauncher.launch(intent)
+                    openStandaloneMusicMode(targetId, title, posSec)
                 }
             } else {
                 disableAudioOnlyAndResumeVideo(showToast = true)
@@ -2368,7 +2396,11 @@ class MainActivity :
         }
 
         binding.btnDataSaverPill.setOnClickListener {
-            openDashboard()
+            if (currentSettings.audioOnlyMode) {
+                openStandaloneMusicMode()
+            } else {
+                openDashboard()
+            }
         }
         binding.btnAudioPlayPause.setOnClickListener { togglePlayPauseAction() }
         binding.btnMiniPlayPause.setOnClickListener { togglePlayPauseAction() }
