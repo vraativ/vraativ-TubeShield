@@ -60,21 +60,21 @@ class GoldenStarsOverlayView @JvmOverloads constructor(
         setWillNotDraw(false)
 
         val rng = Random(20261227)
-        val count = 42
+        val count = 38
         stars = List(count) { idx ->
-            val sparkle = idx % 3 == 0 // ~14 crisp 4-point diamond sparkles, ~28 glowing orbs
+            val sparkle = idx % 3 == 0 // ~13 crisp miniature 4-point diamond sparkles, ~25 tiny glowing dots
             Star(
                 x = rng.nextFloat(),
                 y = rng.nextFloat(),
-                vx = (rng.nextFloat() - 0.5f) * 0.012f,
-                vy = -(0.012f + rng.nextFloat() * 0.022f),
-                baseRadiusDp = if (sparkle) 2.6f + rng.nextFloat() * 2.2f else 1.2f + rng.nextFloat() * 1.4f,
+                vx = (rng.nextFloat() - 0.5f) * 0.010f,
+                vy = -(0.010f + rng.nextFloat() * 0.018f),
+                baseRadiusDp = if (sparkle) 1.5f + rng.nextFloat() * 1.4f else 0.75f + rng.nextFloat() * 0.85f,
                 isSparkle = sparkle,
                 phase = rng.nextFloat() * 6.28318f,
-                twinkleSpeed = 1.6f + rng.nextFloat() * 2.6f,
+                twinkleSpeed = 1.6f + rng.nextFloat() * 2.5f,
                 angleDeg = rng.nextFloat() * 360f,
-                rotateSpeed = if (sparkle) (rng.nextFloat() - 0.5f) * 28f else 0f,
-                baseAlpha = if (sparkle) 0.72f + rng.nextFloat() * 0.28f else 0.45f + rng.nextFloat() * 0.40f
+                rotateSpeed = if (sparkle) (rng.nextFloat() - 0.5f) * 26f else 0f,
+                baseAlpha = if (sparkle) 0.68f + rng.nextFloat() * 0.30f else 0.42f + rng.nextFloat() * 0.38f
             )
         }
         applyPaletteColors()
@@ -201,19 +201,19 @@ class GoldenStarsOverlayView @JvmOverloads constructor(
             val alphaFactor = s.baseAlpha * twinkle * lightBoost
             val r = s.baseRadiusDp * density * (0.72f + 0.52f * wave)
 
-            // Outer soft golden halo
-            haloPaint.alpha = (alphaFactor * (if (s.isSparkle) 62f else 52f)).toInt().coerceIn(0, 255)
-            canvas.drawCircle(cx, cy, r * (if (s.isSparkle) 2.9f else 3.1f), haloPaint)
+            // Outer soft golden halo (tight & delicate)
+            haloPaint.alpha = (alphaFactor * (if (s.isSparkle) 40f else 34f)).toInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, r * (if (s.isSparkle) 2.1f else 2.2f), haloPaint)
 
             // Warm mid glow
-            midGlowPaint.alpha = (alphaFactor * 135f).toInt().coerceIn(0, 255)
-            canvas.drawCircle(cx, cy, r * 1.45f, midGlowPaint)
+            midGlowPaint.alpha = (alphaFactor * 105f).toInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, r * 1.25f, midGlowPaint)
 
             if (s.isSparkle) {
-                drawDiamondSparkle(canvas, cx, cy, r * 1.95f, r * 0.42f, s.angleDeg, alphaFactor)
+                drawDiamondSparkle(canvas, cx, cy, r * 1.75f, r * 0.34f, s.angleDeg, alphaFactor)
             } else {
                 corePaint.alpha = (alphaFactor * 235f).toInt().coerceIn(0, 255)
-                canvas.drawCircle(cx, cy, r * 0.62f, corePaint)
+                canvas.drawCircle(cx, cy, r * 0.58f, corePaint)
             }
         }
     }

@@ -673,7 +673,24 @@ class MainActivity :
             "if (window.__tubeShieldSetShortsFullscreen) { window.__tubeShieldSetShortsFullscreen($active); }",
             null
         )
+        updateGoldenStarsUi()
         ViewCompat.requestApplyInsets(binding.rootContainer)
+    }
+
+    private fun shouldShowGoldenStars(): Boolean {
+        return currentSettings.liquidGlassEnabled &&
+            currentSettings.goldenStarsEnabled &&
+            currentVideoId.isBlank() &&
+            !isShortsPage &&
+            customView == null &&
+            !shortsFullscreenActive
+    }
+
+    private fun updateGoldenStarsUi() {
+        binding.goldenStarsOverlay.setStarsActive(
+            active = shouldShowGoldenStars(),
+            isLightMode = !currentSettings.darkModeEnabled && !currentSettings.goldenThemeEnabled
+        )
     }
 
     private fun openQualityPicker(isShorts: Boolean) {
@@ -1143,6 +1160,7 @@ class MainActivity :
                 }
                 binding.mainContent.visibility = View.GONE
                 binding.shortsControlsRow.visibility = View.GONE
+                updateGoldenStarsUi()
                 window.decorView.setBackgroundColor(Color.BLACK)
                 binding.rootContainer.setBackgroundColor(Color.BLACK)
                 binding.fullscreenContainer.apply {
@@ -1415,7 +1433,8 @@ class MainActivity :
             isDark = currentSettings.darkModeEnabled,
             masterEnabled = currentSettings.masterEnabled,
             inFullscreen = false,
-            goldTheme = currentSettings.goldenThemeEnabled
+            goldTheme = currentSettings.goldenThemeEnabled,
+            showGoldenStars = shouldShowGoldenStars()
         )
         binding.mainContent.visibility = View.VISIBLE
         updateShortsQualityPill(isShortsPage)
@@ -1525,7 +1544,8 @@ class MainActivity :
             isDark = isDark,
             masterEnabled = currentSettings.masterEnabled,
             inFullscreen = customView != null,
-            goldTheme = isGold
+            goldTheme = isGold,
+            showGoldenStars = shouldShowGoldenStars()
         )
         binding.progressBar.progressTintList = ColorStateList.valueOf(shieldActive)
         binding.tvShieldTitle.setTextColor(textPrimary)
@@ -1840,6 +1860,7 @@ class MainActivity :
                 }
                 updateDownloadButtonTint()
                 updateDataSaverPillUi()
+                updateGoldenStarsUi()
                 fetchAndPushSponsorSegments(videoId)
             }
         }
@@ -1861,6 +1882,7 @@ class MainActivity :
     override fun onShortsModeChanged(isShorts: Boolean) {
         runOnUiThread {
             updateShortsQualityPill(isShorts)
+            updateGoldenStarsUi()
         }
     }
 
@@ -2011,6 +2033,7 @@ class MainActivity :
         val themeChanged = prevSettings.darkModeEnabled != settings.darkModeEnabled
         val goldChanged = prevSettings.goldenThemeEnabled != settings.goldenThemeEnabled
         val glassChanged = prevSettings.liquidGlassEnabled != settings.liquidGlassEnabled
+        val starsChanged = prevSettings.goldenStarsEnabled != settings.goldenStarsEnabled
         val audioOnlyChanged = prevSettings.audioOnlyMode != settings.audioOnlyMode
         val bitrateChanged = prevSettings.dataSaverBitrate != settings.dataSaverBitrate
         val blockImagesChanged = prevSettings.dataSaverBlockImages != settings.dataSaverBlockImages
@@ -2092,7 +2115,7 @@ class MainActivity :
                     if (!isFinishing && !isDestroyed) openDashboard()
                 }, 120L)
             }
-        } else if (glassChanged) {
+        } else if (glassChanged || starsChanged) {
             LiquidGlassHelper.applyToMainChrome(
                 ctx = themedContext(),
                 binding = binding,
@@ -2100,7 +2123,8 @@ class MainActivity :
                 isDark = settings.darkModeEnabled,
                 masterEnabled = settings.masterEnabled,
                 inFullscreen = customView != null,
-                goldTheme = settings.goldenThemeEnabled
+                goldTheme = settings.goldenThemeEnabled,
+                showGoldenStars = shouldShowGoldenStars()
             )
             updateShieldBadgeUi()
         } else {

@@ -57,6 +57,8 @@
     <string name="theme_gold">Gold</string>
     <string name="toggle_liquid_glass_title">Liquid Glass Theme</string>
     <string name="toggle_liquid_glass_desc">Frosted glass UI for TubeShield &amp; YouTube (Light &amp; Dark)</string>
+    <string name="toggle_golden_stars_title">Golden Stars</string>
+    <string name="toggle_golden_stars_desc">Show twinkling stars in Liquid Glass (auto-hidden on videos)</string>
     <string name="video_quality_label">Video Quality</string>
     <string name="video_quality_title">Adjust Video Quality</string>
     <string name="video_quality_applied">Video quality set to %1$s</string>

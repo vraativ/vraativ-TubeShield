@@ -137,7 +137,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             settings.liquidGlassEnabled,
             settings.darkModeEnabled,
             originalSheetBg,
-            goldTheme = settings.goldenThemeEnabled
+            goldTheme = settings.goldenThemeEnabled,
+            goldenStarsEnabled = settings.goldenStarsEnabled
         )
     }
 
@@ -168,7 +169,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             settings.liquidGlassEnabled,
             settings.darkModeEnabled,
             originalSheetBg,
-            goldTheme = settings.goldenThemeEnabled
+            goldTheme = settings.goldenThemeEnabled,
+            goldenStarsEnabled = settings.goldenStarsEnabled
         )
         styleCategoryChips(settings.liquidGlassEnabled, settings.darkModeEnabled, settings.goldenThemeEnabled)
 
@@ -230,6 +232,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             }
         )
         b.switchLiquidGlass.isChecked = settings.liquidGlassEnabled
+        b.switchGoldenStars.isChecked = settings.goldenStarsEnabled
+        b.rowGoldenStars.alpha = if (settings.liquidGlassEnabled) 1f else 0.55f
         selectedVideoQuality = ShortsQualityHelper.normalizeId(settings.preferredVideoQuality)
         b.btnSelectVideoQuality.text = "${ShortsQualityHelper.shortBadgeLabel(selectedVideoQuality)} ▾"
         selectedShortsQuality = ShortsQualityHelper.normalizeId(settings.preferredShortsQuality)
@@ -436,7 +440,15 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             }
         }
 
-        b.switchLiquidGlass.setOnCheckedChangeListener { v, _ ->
+        b.switchLiquidGlass.setOnCheckedChangeListener { v, isChecked ->
+            if (!updatingUi) {
+                hapticTick(v)
+                b.rowGoldenStars.alpha = if (isChecked) 1f else 0.55f
+                persistCurrentSettings()
+            }
+        }
+
+        b.switchGoldenStars.setOnCheckedChangeListener { v, _ ->
             if (!updatingUi) {
                 hapticTick(v)
                 persistCurrentSettings()
@@ -611,6 +623,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             darkModeEnabled = b.toggleThemeMode.checkedButtonId != R.id.btnThemeLight,
             goldenThemeEnabled = b.toggleThemeMode.checkedButtonId == R.id.btnThemeGold,
             liquidGlassEnabled = b.switchLiquidGlass.isChecked,
+            goldenStarsEnabled = b.switchGoldenStars.isChecked,
             preferredVideoQuality = selectedVideoQuality,
             preferredShortsQuality = selectedShortsQuality,
             defaultPlaybackSpeed = selectedSpeed,

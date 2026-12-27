@@ -232,7 +232,7 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         }
         LiquidGlassHelper.attachStarsToDialog(
             dialog = dialog,
-            active = liquidGlassEnabled,
+            active = liquidGlassEnabled && prefsManager.getSettings().goldenStarsEnabled,
             isDark = darkModeEnabled,
             goldTheme = goldenThemeEnabled
         )

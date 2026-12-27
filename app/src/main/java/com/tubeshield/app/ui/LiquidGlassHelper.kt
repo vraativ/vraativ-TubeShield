@@ -34,7 +34,8 @@ object LiquidGlassHelper {
         isDark: Boolean,
         masterEnabled: Boolean,
         inFullscreen: Boolean,
-        goldTheme: Boolean = false
+        goldTheme: Boolean = false,
+        showGoldenStars: Boolean = liquidGlass
     ) {
         if (!inFullscreen) {
             when {
@@ -138,7 +139,7 @@ object LiquidGlassHelper {
             }
         }
         binding.goldenStarsOverlay.setStarsActive(
-            active = liquidGlass,
+            active = showGoldenStars,
             isLightMode = !isDark && !goldTheme
         )
     }
@@ -174,7 +175,8 @@ object LiquidGlassHelper {
         liquidGlass: Boolean,
         isDark: Boolean,
         originalSheetBg: android.graphics.drawable.Drawable? = null,
-        goldTheme: Boolean = false
+        goldTheme: Boolean = false,
+        goldenStarsEnabled: Boolean = true
     ) {
         val sheetBg = when {
             goldTheme -> R.drawable.bg_gold_sheet
@@ -326,7 +328,7 @@ object LiquidGlassHelper {
         } else {
             b.tvWatermark.setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
         }
-        attachStarsToDialog(dialog, liquidGlass, isDark, goldTheme)
+        attachStarsToDialog(dialog, liquidGlass && goldenStarsEnabled, isDark, goldTheme)
     }
 
     fun attachStarsToDialog(dialog: Dialog?, active: Boolean, isDark: Boolean, goldTheme: Boolean) {
