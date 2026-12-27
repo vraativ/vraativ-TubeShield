@@ -120,6 +120,11 @@ class MainActivity :
     private var bgSessionActive: Boolean = false
     @Volatile
     private var audioOnlyWebFallbackVideoId: String = ""
+    private val audioCandidateQueue = ArrayDeque<VideoFormatOption>()
+    private val audioTriedClients = LinkedHashSet<String>()
+    private var audioStartSecHint: Int = 0
+    private var audioTitleHint: String = ""
+    private var audioChannelHint: String = ""
     @Volatile
     private var currentVideoId: String = ""
     @Volatile
@@ -934,7 +939,8 @@ class MainActivity :
                             rawUrl = url,
                             audioOnlyEnabled = true,
                             blockMediaStreams = blockMedia,
-                            blockImages = settings.dataSaverBlockImages
+                            blockImages = settings.dataSaverBlockImages,
+                            blockVideoOnly = true
                         )
                     ) {
                         return AdBlockEngine.createEmptyResponse(isJson = false)
@@ -1904,21 +1910,28 @@ class MainActivity :
             if (settings.audioOnlyMode) {
                 val label = DataSaverHelper.targetKbpsLabel(settings.dataSaverBitrate)
                 Toast.makeText(this, getString(R.string.data_saver_enabled_toast, label), Toast.LENGTH_SHORT).show()
-                if (currentVideoId.isNotBlank()) {
-                    // Read current WebView timestamp so we continue cleanly in Audio-Only mode
-                    binding.webView.evaluateJavascript(
-                        "window.__tubeShieldGetCurrentMeta ? window.__tubeShieldGetCurrentMeta() : ''"
-                    ) { raw ->
-                        val meta = try {
-                            val txt = decodeJsStringResult(raw)
-                            if (txt.isNotBlank()) JSONObject(txt) else null
-                        } catch (_: Exception) {
-                            null
-                        }
-                        val posSec = meta?.optInt("positionSeconds", 0)?.coerceAtLeast(0) ?: 0
-                        if (currentVideoId.isNotBlank() && currentSettings.audioOnlyMode) {
-                            startAudioOnlyForVideo(currentVideoId, posSec)
-                        }
+                binding.webView.evaluateJavascript(
+                    "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, false); }",
+                    null
+                )
+                // Read current WebView metadata & timestamp so ANY open video auto-converts to audio immediately
+                binding.webView.evaluateJavascript(
+                    "window.__tubeShieldGetCurrentMeta ? window.__tubeShieldGetCurrentMeta() : ''"
+                ) { raw ->
+                    val meta = try {
+                        val txt = decodeJsStringResult(raw)
+                        if (txt.isNotBlank()) JSONObject(txt) else null
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val detectedId = meta?.optString("videoId", "").orEmpty().trim()
+                    val targetId = currentVideoId.ifBlank { detectedId }
+                    if (currentVideoId.isBlank() && detectedId.isNotBlank()) {
+                        currentVideoId = detectedId
+                    }
+                    val posSec = meta?.optInt("positionSeconds", 0)?.coerceAtLeast(0) ?: 0
+                    if (targetId.isNotBlank() && currentSettings.audioOnlyMode) {
+                        startAudioOnlyForVideo(targetId, posSec)
                     }
                 }
             } else {
@@ -1999,7 +2012,15 @@ class MainActivity :
             openDashboard()
         }
         binding.btnAudioPlayPause.setOnClickListener {
-            audioOnlyPlayer.togglePlayPause()
+            if (audioOnlyPlayer.isActiveFor(currentVideoId)) {
+                audioOnlyPlayer.togglePlayPause()
+            } else if (audioOnlyWebFallbackVideoId == currentVideoId && currentVideoId.isNotBlank()) {
+                val targetPlay = !isVideoPlaying
+                binding.webView.evaluateJavascript(
+                    "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying($targetPlay); }",
+                    null
+                )
+            }
         }
         binding.btnAudioBack10.setOnClickListener {
             audioOnlyPlayer.seekByMs(-10_000)
@@ -2081,6 +2102,11 @@ class MainActivity :
 
     private fun startAudioOnlyForVideo(videoId: String, startSeconds: Int = 0) {
         audioResolveJob?.cancel()
+        audioCandidateQueue.clear()
+        audioTriedClients.clear()
+        audioStartSecHint = startSeconds.coerceAtLeast(0)
+        audioTitleHint = currentVideoTitle
+        audioChannelHint = ""
         audioOnlyWebFallbackVideoId = ""
         binding.audioOnlyBar.visibility = View.VISIBLE
         binding.tvAudioTitle.text = currentVideoTitle.ifBlank { getString(R.string.data_saver_loading) }
@@ -2091,6 +2117,7 @@ class MainActivity :
         binding.tvAudioDuration.text = "0:00"
 
         if (!currentSettings.dataSaverBlockImages) {
+            binding.ivAudioThumb.visibility = View.VISIBLE
             ThumbnailLoader.load(
                 binding.ivAudioThumb,
                 com.tubeshield.app.data.WatchHistoryHelper.buildThumbnailUrl(videoId)
@@ -2099,22 +2126,25 @@ class MainActivity :
             binding.ivAudioThumb.visibility = View.GONE
         }
 
-        // Immediately silence WebView video & block video segments
+        // Immediately silence & hide WebView video and block all video bytes
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, false); }",
             null
         )
 
         audioResolveJob = lifecycleScope.launch {
-            val candidates = InnertubeClientResolver.fetchAudioOnlyStreams(videoId)
+            val candidates = InnertubeClientResolver.fetchAudioOnlyStreams(videoId, excludedClients = emptySet())
             if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode || currentVideoId != videoId) {
                 return@launch
             }
-            val chosen = DataSaverHelper.pickBestAudioStream(candidates, currentSettings.dataSaverBitrate)
-            if (chosen == null) {
+            val ranked = DataSaverHelper.rankAudioStreams(candidates, currentSettings.dataSaverBitrate)
+            if (ranked.isEmpty()) {
                 fallbackAudioOnlyToLowQualityWeb(videoId)
                 return@launch
             }
+            ranked.forEach { if (it.clientName.isNotBlank()) audioTriedClients.add(it.clientName) }
+            audioCandidateQueue.clear()
+            audioCandidateQueue.addAll(ranked)
 
             binding.webView.evaluateJavascript(
                 "window.__tubeShieldGetCurrentMeta ? window.__tubeShieldGetCurrentMeta() : ''"
@@ -2131,40 +2161,84 @@ class MainActivity :
                 val title = meta?.optString("title", "").orEmpty().ifBlank { currentVideoTitle }
                 val channel = meta?.optString("channel", "").orEmpty()
                 val startSec = if (startSeconds > 0) startSeconds else (meta?.optInt("positionSeconds", 0) ?: 0)
+                audioStartSecHint = startSec.coerceAtLeast(0)
+                audioTitleHint = title
+                audioChannelHint = channel
                 if (title.isNotBlank()) {
                     currentVideoTitle = title
                     binding.tvAudioTitle.text = title
                 }
-                audioOnlyPlayer.playStream(
-                    option = chosen,
-                    videoId = videoId,
-                    title = title,
-                    channel = channel,
-                    startSeconds = startSec,
-                    loop = currentSettings.loopVideoEnabled,
-                    speed = currentSettings.defaultPlaybackSpeed
-                )
-                val kbps = if (chosen.audioKbps > 0) chosen.audioKbps else 48
-                val savePct = DataSaverHelper.estimateSavingsPercent(kbps)
-                val totalSaved = DataSaverHelper.formatDataSaved(prefsManager.getDataBytesSaved() + unsavedDataBytesBuffer)
-                binding.tvAudioSubtitle.text = "${kbps} kbps · ~${savePct}% saved · Total $totalSaved"
+                playNextAudioCandidateOrFallback(videoId)
             }
         }
+    }
+
+    private fun playNextAudioCandidateOrFallback(videoId: String) {
+        if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode || currentVideoId != videoId) {
+            return
+        }
+        val next = audioCandidateQueue.removeFirstOrNull()
+        if (next != null) {
+            audioOnlyPlayer.playStream(
+                option = next,
+                videoId = videoId,
+                title = audioTitleHint.ifBlank { currentVideoTitle },
+                channel = audioChannelHint,
+                startSeconds = audioStartSecHint,
+                loop = currentSettings.loopVideoEnabled,
+                speed = currentSettings.defaultPlaybackSpeed
+            )
+            val kbps = if (next.audioKbps > 0) next.audioKbps else 48
+            val savePct = DataSaverHelper.estimateSavingsPercent(kbps)
+            val totalSaved = DataSaverHelper.formatDataSaved(prefsManager.getDataBytesSaved() + unsavedDataBytesBuffer)
+            binding.tvAudioSubtitle.text = "${kbps} kbps · ~${savePct}% saved · Total $totalSaved"
+            return
+        }
+
+        // Queue exhausted — try remaining Innertube client profiles before falling back to Web audio
+        val remainingClients = InnertubeClientResolver.PROFILES.any { it.name !in audioTriedClients }
+        if (remainingClients) {
+            val excludedSnapshot = audioTriedClients.toSet()
+            binding.tvAudioSubtitle.text = getString(R.string.data_saver_loading)
+            audioResolveJob?.cancel()
+            audioResolveJob = lifecycleScope.launch {
+                val more = InnertubeClientResolver.fetchAudioOnlyStreams(videoId, excludedClients = excludedSnapshot)
+                if (isFinishing || isDestroyed || !currentSettings.audioOnlyMode || currentVideoId != videoId) {
+                    return@launch
+                }
+                val ranked = DataSaverHelper.rankAudioStreams(more, currentSettings.dataSaverBitrate)
+                if (ranked.isEmpty()) {
+                    audioTriedClients.addAll(InnertubeClientResolver.PROFILES.map { it.name })
+                    fallbackAudioOnlyToLowQualityWeb(videoId)
+                    return@launch
+                }
+                ranked.forEach { if (it.clientName.isNotBlank()) audioTriedClients.add(it.clientName) }
+                audioCandidateQueue.addAll(ranked)
+                playNextAudioCandidateOrFallback(videoId)
+            }
+            return
+        }
+
+        fallbackAudioOnlyToLowQualityWeb(videoId)
     }
 
     private fun fallbackAudioOnlyToLowQualityWeb(videoId: String) {
         audioOnlyPlayer.stop()
         audioOnlyWebFallbackVideoId = videoId
-        binding.audioOnlyBar.visibility = View.GONE
+        // Keep audioOnlyBar visible and video strictly hidden & blocked via blockVideoOnly=true
+        binding.audioOnlyBar.visibility = View.VISIBLE
+        binding.tvAudioSubtitle.text = getString(R.string.data_saver_fallback_144p)
         binding.webView.evaluateJavascript(
             "if (window.__tubeShieldSetAudioOnly) { window.__tubeShieldSetAudioOnly(true, true); }",
             null
         )
-        Toast.makeText(this, R.string.data_saver_fallback_144p, Toast.LENGTH_LONG).show()
+        Toast.makeText(this, R.string.data_saver_fallback_144p, Toast.LENGTH_SHORT).show()
     }
 
     private fun disableAudioOnlyAndResumeVideo(showToast: Boolean) {
         audioResolveJob?.cancel()
+        audioCandidateQueue.clear()
+        audioTriedClients.clear()
         val vid = currentVideoId
         val posSec = if (audioOnlyPlayer.isActiveFor(vid)) {
             saveAudioOnlyWatchHistory(force = true)
@@ -2289,7 +2363,7 @@ class MainActivity :
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             if (currentSettings.audioOnlyMode && videoId == currentVideoId) {
-                fallbackAudioOnlyToLowQualityWeb(videoId)
+                playNextAudioCandidateOrFallback(videoId)
             }
         }
     }

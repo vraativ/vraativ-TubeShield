@@ -79,7 +79,7 @@
     <string name="data_saver_block_images_desc">Maximum data saver: hides feed images &amp; previews</string>
     <string name="data_saver_pill_on">Audio-Only · %1$s</string>
     <string name="data_saver_loading">Loading audio-only stream…</string>
-    <string name="data_saver_fallback_144p">Direct audio restricted · Using 144p ultra-low fallback</string>
+    <string name="data_saver_fallback_144p">Direct stream restricted · Video blocked, using low-data audio fallback</string>
     <string name="data_saver_switch_video">Video</string>
     <string name="data_saver_enabled_toast">Audio-Only Data Saver ON (%1$s)</string>
     <string name="data_saver_disabled_toast">Audio-Only Data Saver OFF</string>

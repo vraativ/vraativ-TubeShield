@@ -127,4 +127,64 @@ class DataSaverHelperTest {
             DataSaverHelper.buildSeekUrl("dQw4w9WgXcQ", 2)
         )
     }
+
+    @Test
+    fun ranksAudioStreamsAndStrictlyBlocksVideoOnly() {
+        val streams = listOf(
+            VideoFormatOption(
+                url = "https://example.com/249",
+                qualityLabel = "50kbps",
+                mimeType = "audio/webm; codecs=\"opus\"",
+                itag = 249,
+                isAudioOnly = true,
+                bitrate = 50_000
+            ),
+            VideoFormatOption(
+                url = "https://example.com/140",
+                qualityLabel = "128kbps",
+                mimeType = "audio/mp4; codecs=\"mp4a.40.2\"",
+                itag = 140,
+                isAudioOnly = true,
+                bitrate = 129_000
+            ),
+            VideoFormatOption(
+                url = "https://example.com/139",
+                qualityLabel = "48kbps",
+                mimeType = "audio/mp4; codecs=\"mp4a.40.5\"",
+                itag = 139,
+                isAudioOnly = true,
+                bitrate = 48_000
+            )
+        )
+        val rankedUltra = DataSaverHelper.rankAudioStreams(streams, DataSaverHelper.BITRATE_ULTRA)
+        assertEquals(listOf(139, 140, 249), rankedUltra.map { it.itag })
+
+        assertTrue(
+            DataSaverHelper.shouldBlockForDataSaver(
+                rawUrl = "https://rr3---sn-abcd.googlevideo.com/videoplayback?itag=134&mime=video%2Fmp4",
+                audioOnlyEnabled = true,
+                blockMediaStreams = false,
+                blockImages = false,
+                blockVideoOnly = true
+            )
+        )
+        assertTrue(
+            DataSaverHelper.shouldBlockForDataSaver(
+                rawUrl = "https://rr3---sn-abcd.googlevideo.com/videoplayback?itag=18",
+                audioOnlyEnabled = true,
+                blockMediaStreams = false,
+                blockImages = false,
+                blockVideoOnly = true
+            )
+        )
+        assertFalse(
+            DataSaverHelper.shouldBlockForDataSaver(
+                rawUrl = "https://rr3---sn-abcd.googlevideo.com/videoplayback?itag=139&mime=audio%2Fmp4",
+                audioOnlyEnabled = true,
+                blockMediaStreams = false,
+                blockImages = false,
+                blockVideoOnly = true
+            )
+        )
+    }
 }

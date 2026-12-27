@@ -25,47 +25,74 @@ object DataSaverHelper {
         return if (normalizeBitrateMode(bitrateMode) == BITRATE_STANDARD) "128 kbps" else "48 kbps"
     }
 
+    // Known YouTube video-only & muxed video itags (used to guarantee zero video bytes in Audio-Only mode)
+    private val VIDEO_ITAGS = setOf(
+        17, 18, 22, 36, 37, 38, 43, 82, 83, 84, 85,
+        133, 134, 135, 136, 137, 138, 160, 212,
+        242, 243, 244, 245, 246, 247, 248, 264, 266, 271, 272, 278,
+        298, 299, 302, 303, 308, 313, 315,
+        330, 331, 332, 333, 334, 335, 336, 337,
+        394, 395, 396, 397, 398, 399, 400, 401, 571,
+        694, 695, 696, 697, 698, 699, 700, 701, 702
+    )
+
+    private val ITAG_QUERY_REGEX = Regex("""(?:^|[&?])itag=(\d+)""")
+
+    /**
+     * Ranks all direct audio-only streams for Android's MediaPlayer with automatic fallback order:
+     * - MP4/AAC (m4a) streams come first for universal Android 7–15 hardware decoding.
+     * - WebM/Opus streams follow as fallback if MP4 fails on a given client/device.
+     * - In [BITRATE_ULTRA], lowest bitrate comes first (~31–50 kbps, saves ~94–97% data).
+     * - In [BITRATE_STANDARD], closest to ~128 kbps comes first (capped <= 160 kbps preferred).
+     */
+    fun rankAudioStreams(
+        candidates: List<com.tubeshield.app.download.VideoFormatOption>,
+        bitrateMode: String
+    ): List<com.tubeshield.app.download.VideoFormatOption> {
+        val seenUrls = HashSet<String>()
+        val audioOnly = candidates.filter {
+            (it.isAudioOnly || it.mimeType.startsWith("audio/", ignoreCase = true)) &&
+                it.url.isNotBlank() &&
+                seenUrls.add(it.url)
+        }
+        if (audioOnly.isEmpty()) return emptyList()
+
+        val mode = normalizeBitrateMode(bitrateMode)
+        val isMp4: (com.tubeshield.app.download.VideoFormatOption) -> Int = {
+            if (com.tubeshield.app.download.VideoDownloadHelper.isMp4AacAudio(it.mimeType) ||
+                it.mimeType.startsWith("audio/mp4", ignoreCase = true)
+            ) 0 else 1
+        }
+
+        return if (mode == BITRATE_ULTRA) {
+            audioOnly.sortedWith(
+                compareBy<com.tubeshield.app.download.VideoFormatOption>(isMp4)
+                    .thenBy { if (it.audioKbps > 0) it.audioKbps else Int.MAX_VALUE }
+                    .thenBy { if (it.contentLengthBytes > 0L) it.contentLengthBytes else Long.MAX_VALUE }
+            )
+        } else {
+            audioOnly.sortedWith(
+                compareBy<com.tubeshield.app.download.VideoFormatOption>(isMp4)
+                    .thenBy { if (it.audioKbps > 160) 1 else 0 }
+                    .thenBy {
+                        val k = it.audioKbps
+                        if (k <= 0) 999 else kotlin.math.abs(k - 128)
+                    }
+            )
+        }
+    }
+
     /**
      * Picks the best direct audio-only stream for Android's MediaPlayer:
      * - Prefers MP4/AAC (m4a) because MediaPlayer supports it on every Android 7–15 device.
-     * - In [BITRATE_ULTRA], selects the smallest bitrate (~48 kbps `itag 139`) to save ~94% data.
+     * - In [BITRATE_ULTRA], selects the smallest bitrate (~31–48 kbps `itag 599/139`) to save ~94–97% data.
      * - In [BITRATE_STANDARD], selects ~128 kbps (`itag 140`) or closest stream <= 160 kbps.
      */
     fun pickBestAudioStream(
         candidates: List<com.tubeshield.app.download.VideoFormatOption>,
         bitrateMode: String
     ): com.tubeshield.app.download.VideoFormatOption? {
-        val audioOnly = candidates.filter {
-            it.isAudioOnly || it.mimeType.startsWith("audio/", ignoreCase = true)
-        }
-        if (audioOnly.isEmpty()) return null
-
-        val mp4Audio = audioOnly.filter {
-            com.tubeshield.app.download.VideoDownloadHelper.isMp4AacAudio(it.mimeType) ||
-                it.mimeType.startsWith("audio/mp4", ignoreCase = true)
-        }
-        val pool = if (mp4Audio.isNotEmpty()) mp4Audio else audioOnly
-        val mode = normalizeBitrateMode(bitrateMode)
-
-        return if (mode == BITRATE_ULTRA) {
-            pool.minWithOrNull(
-                compareBy<com.tubeshield.app.download.VideoFormatOption> {
-                    if (it.audioKbps > 0) it.audioKbps else Int.MAX_VALUE
-                }.thenBy {
-                    if (it.contentLengthBytes > 0L) it.contentLengthBytes else Long.MAX_VALUE
-                }
-            )
-        } else {
-            // Standard: prefer ~128 kbps (e.g. itag 140), capped at 160 kbps so it still saves huge data
-            pool.minWithOrNull(
-                compareBy<com.tubeshield.app.download.VideoFormatOption> {
-                    val k = it.audioKbps
-                    if (k <= 0) 999 else kotlin.math.abs(k - 128)
-                }.thenBy {
-                    if (it.audioKbps > 160) 1 else 0
-                }
-            )
-        }
+        return rankAudioStreams(candidates, bitrateMode).firstOrNull()
     }
 
     /**
@@ -102,16 +129,19 @@ object DataSaverHelper {
     /**
      * Returns true when a WebView request should be blocked by Audio-Only Full Data Saver.
      *
-     * - Blocks YouTube storyboards (`i.ytimg.com/sb/`), animated hover previews (`an_webp/`),
-     *   and WebView `googlevideo.com/videoplayback` streams (when [blockMediaStreams] is true,
-     *   i.e., native AudioOnlyPlayer handles the stream with zero video bytes downloaded).
+     * - Blocks YouTube storyboards (`i.ytimg.com/sb/`), animated hover previews (`an_webp/`).
+     * - When [blockMediaStreams] is true (native AudioOnlyPlayer active), blocks ALL WebView
+     *   `googlevideo.com/videoplayback` streams (zero WebView video/audio bytes downloaded).
+     * - When [blockVideoOnly] is true (even during WebView fallback), strictly blocks `mime=video`
+     *   and video itag streams while allowing `mime=audio` streams through.
      * - When [blockImages] is true, also blocks thumbnail/avatar image assets.
      */
     fun shouldBlockForDataSaver(
         rawUrl: String?,
         audioOnlyEnabled: Boolean,
         blockMediaStreams: Boolean,
-        blockImages: Boolean
+        blockImages: Boolean,
+        blockVideoOnly: Boolean = false
     ): Boolean {
         if (!audioOnlyEnabled || rawUrl.isNullOrBlank()) return false
 
@@ -142,10 +172,24 @@ object DataSaverHelper {
             }
         }
 
-        // 2. Block WebView googlevideo video/audio streams when native Audio-Only player is active
-        if (blockMediaStreams && (host.endsWith(".googlevideo.com") || host == "googlevideo.com")) {
-            if (path.contains("/videoplayback") || query.contains("mime=video") || query.contains("mime=audio")) {
-                return true
+        // 2. Block WebView googlevideo video/audio streams when native Audio-Only player is active,
+        //    or strictly block video streams while allowing audio-only during WebView fallback.
+        if (host.endsWith(".googlevideo.com") || host == "googlevideo.com") {
+            if (blockMediaStreams) {
+                if (path.contains("/videoplayback") ||
+                    query.contains("mime=video") || query.contains("mime%3dvideo") ||
+                    query.contains("mime=audio") || query.contains("mime%3daudio")
+                ) {
+                    return true
+                }
+            } else if (blockVideoOnly) {
+                val isVideoMime = query.contains("mime=video") || query.contains("mime%3dvideo")
+                val isAudioMime = query.contains("mime=audio") || query.contains("mime%3daudio")
+                if (isVideoMime) return true
+                if (!isAudioMime) {
+                    val itag = ITAG_QUERY_REGEX.find(query)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    if (itag != null && itag in VIDEO_ITAGS) return true
+                }
             }
         }
 

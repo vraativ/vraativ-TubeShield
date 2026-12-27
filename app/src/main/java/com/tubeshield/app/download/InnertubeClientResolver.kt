@@ -134,12 +134,16 @@ object InnertubeClientResolver {
      * Stops at the first Innertube client returning direct audio-only URLs (including 48 kbps
      * HE-AAC itag 139 and 128 kbps AAC itag 140) so playback starts quickly with minimal overhead.
      */
-    suspend fun fetchAudioOnlyStreams(videoId: String): List<VideoFormatOption> = withContext(Dispatchers.IO) {
+    suspend fun fetchAudioOnlyStreams(
+        videoId: String,
+        excludedClients: Set<String> = emptySet()
+    ): List<VideoFormatOption> = withContext(Dispatchers.IO) {
         val cleanId = videoId.trim()
         if (!VIDEO_ID_REGEX.matches(cleanId)) return@withContext emptyList()
 
         val allAudios = mutableListOf<VideoFormatOption>()
         for (profile in PROFILES) {
+            if (profile.name in excludedClients) continue
             val parsed = fetchForProfile(cleanId, profile) ?: continue
             if (parsed.adaptiveAudios.isNotEmpty()) {
                 allAudios.addAll(parsed.adaptiveAudios)

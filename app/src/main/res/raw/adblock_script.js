@@ -560,14 +560,39 @@
         });
     }
 
+    function installAudioOnlyGuard() {
+        if (state.audioOnlyGuardInstalled) return;
+        state.audioOnlyGuardInstalled = true;
+        var guardEvents = ['play', 'playing', 'loadedmetadata', 'loadeddata', 'canplay', 'volumechange'];
+        var enforce = function (e) {
+            if (!isNativeAudioOnlyActive()) return;
+            var el = e && e.target;
+            if (!el || el.tagName !== 'VIDEO') return;
+            if (!el.muted) el.muted = true;
+            if (!el.paused) {
+                try { el.pause(); } catch (_err) {}
+            }
+        };
+        for (var i = 0; i < guardEvents.length; i++) {
+            document.addEventListener(guardEvents[i], enforce, true);
+        }
+    }
+
     function syncAudioOnlyState() {
         safeCall(function () {
             var styleId = 'tubeshield-data-saver-css';
             var existing = document.getElementById(styleId);
             if (state.config.audioOnlyMode) {
+                if (document.documentElement) {
+                    document.documentElement.setAttribute('data-ts-audio-only', 'true');
+                }
                 var css = [
                     'ytm-video-preview-renderer, .ytp-storyboard-framepreview, .ytp-tooltip-bg { display: none !important; }',
-                    '.html5-video-player video { visibility: ' + (state.config.audioOnlyWebFallback ? 'visible' : 'hidden') + ' !important; }'
+                    'html[data-ts-audio-only="true"] .html5-video-player video, html[data-ts-audio-only="true"] #shorts-player video, html[data-ts-audio-only="true"] ytm-reel-video-renderer video { visibility: hidden !important; opacity: 0 !important; }',
+                    'html[data-ts-audio-only="true"] #player-container-id, html[data-ts-audio-only="true"] #movie_player { background: linear-gradient(155deg, #071712 0%, #050a08 55%, #0a1410 100%) !important; position: relative !important; }',
+                    'html[data-ts-gold="true"][data-ts-audio-only="true"] #player-container-id, html[data-ts-gold="true"][data-ts-audio-only="true"] #movie_player { background: linear-gradient(155deg, #1b1407 0%, #090704 55%, #161006 100%) !important; }',
+                    'html[data-ts-audio-only="true"] #movie_player::after { content: "Audio-Only · Full Data Saver"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 9px 16px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(52, 211, 153, 0.55); color: #d1fae5; font-family: -apple-system, BlinkMacSystemFont, Roboto, sans-serif; font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; z-index: 40; pointer-events: none; }',
+                    'html[data-ts-gold="true"][data-ts-audio-only="true"] #movie_player::after { background: rgba(245, 197, 66, 0.18); border-color: rgba(255, 229, 143, 0.65); color: #fff3c4; }'
                 ].join('\n');
                 if (!existing) {
                     existing = document.createElement('style');
@@ -579,14 +604,20 @@
                 if (existing.textContent !== css) {
                     existing.textContent = css;
                 }
+                installAudioOnlyGuard();
                 if (isNativeAudioOnlyActive()) {
                     silenceAllWebVideos();
                 } else {
-                    // Fallback mode: force lowest 144p quality to still save maximum data
+                    // Fallback audio-only mode: force lowest quality tier while keeping video hidden & blocked
                     applyShortsQualityInternal('tiny');
                 }
-            } else if (existing && existing.parentNode) {
-                existing.parentNode.removeChild(existing);
+            } else {
+                if (document.documentElement) {
+                    document.documentElement.removeAttribute('data-ts-audio-only');
+                }
+                if (existing && existing.parentNode) {
+                    existing.parentNode.removeChild(existing);
+                }
             }
         });
     }
@@ -2273,6 +2304,9 @@
 
         if (!state.timerId) {
             state.timerId = setInterval(function () {
+                if (isNativeAudioOnlyActive()) {
+                    silenceAllWebVideos();
+                }
                 var scrolling = isScrollingRecently();
                 if (!scrolling || state.adActive) {
                     handleVideoAds();
