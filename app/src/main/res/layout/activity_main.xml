@@ -20,13 +20,13 @@
             android:background="@color/bg_topbar"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp">
+            android:paddingHorizontal="5dp">
 
             <!-- Shield Dashboard Trigger Pill -->
             <LinearLayout
                 android:id="@+id/btnShieldDashboard"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="32dp"
                 android:background="@drawable/bg_shield_pill_active"
                 android:clickable="true"
                 android:contentDescription="@string/dashboard_title"
@@ -34,13 +34,13 @@
                 android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="9dp"
-                android:paddingEnd="7dp">
+                android:paddingStart="7dp"
+                android:paddingEnd="5dp">
 
                 <ImageView
                     android:id="@+id/ivShieldIcon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_shield"
                     app:tint="@color/shield_active" />
@@ -49,25 +49,64 @@
                     android:id="@+id/tvShieldTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
+                    android:layout_marginStart="4dp"
                     android:text="@string/app_name"
                     android:textColor="@color/text_primary"
-                    android:textSize="12.5sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvBlockedBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="6dp"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="4dp"
                     android:background="@drawable/bg_counter_badge"
                     android:gravity="center"
-                    android:minWidth="20dp"
-                    android:paddingHorizontal="5dp"
+                    android:minWidth="18dp"
+                    android:paddingHorizontal="4dp"
                     android:text="0"
                     android:textColor="@color/counter_badge_text"
-                    android:textSize="10.5sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <!-- Micro Dual Data Speedometers embedded cleanly next to TubeShield & Mic -->
+            <LinearLayout
+                android:id="@+id/dataMetersOverlay"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginHorizontal="3dp"
+                android:background="@drawable/bg_data_meters_pill_dark"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="3dp"
+                android:paddingVertical="1dp"
+                android:visibility="gone">
+
+                <com.tubeshield.app.ui.SpeedometerGaugeView
+                    android:id="@+id/gaugeDataTotal"
+                    android:layout_width="32dp"
+                    android:layout_height="30dp" />
+
+                <View
+                    android:id="@+id/dividerDataMeters"
+                    android:layout_width="1dp"
+                    android:layout_height="20dp"
+                    android:layout_marginHorizontal="1.5dp"
+                    android:background="#33FFFFFF" />
+
+                <com.tubeshield.app.ui.SpeedometerGaugeView
+                    android:id="@+id/gaugeDataSpeed"
+                    android:layout_width="32dp"
+                    android:layout_height="30dp" />
             </LinearLayout>
 
             <View
@@ -78,11 +117,11 @@
             <!-- Voice Search Mic Button -->
             <ImageButton
                 android:id="@+id/btnMic"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/voice_search"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_mic"
                 app:tint="@color/text_secondary" />
@@ -90,11 +129,11 @@
             <!-- Watch History Button -->
             <ImageButton
                 android:id="@+id/btnHistory"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/watch_history_title"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_history"
                 app:tint="@color/text_secondary" />
@@ -102,11 +141,11 @@
             <!-- Download Button -->
             <ImageButton
                 android:id="@+id/btnDownload"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/download_video"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_download"
                 app:tint="@color/text_secondary" />
@@ -114,44 +153,44 @@
             <!-- Navigation Controls -->
             <ImageButton
                 android:id="@+id/btnBack"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Back"
-                android:padding="4dp"
+                android:padding="3.5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_back"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnForward"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Forward"
-                android:padding="4dp"
+                android:padding="3.5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_forward"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnReload"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/refresh_page"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_refresh"
                 app:tint="@color/text_secondary" />
 
             <ImageButton
                 android:id="@+id/btnHome"
-                android:layout_width="28dp"
+                android:layout_width="24dp"
                 android:layout_height="32dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Home"
-                android:padding="5dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_home"
                 app:tint="@color/text_secondary" />
@@ -708,42 +747,6 @@
         android:focusable="false"
         android:importantForAccessibility="no"
         android:visibility="gone" />
-
-    <!-- Compact Draggable Dual Data Speedometers Pill (Total Data + Live Speed) -->
-    <LinearLayout
-        android:id="@+id/dataMetersOverlay"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="62dp"
-        android:layout_marginEnd="8dp"
-        android:background="@drawable/bg_data_meters_pill_dark"
-        android:clickable="true"
-        android:elevation="16dp"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="4dp"
-        android:visibility="gone">
-
-        <com.tubeshield.app.ui.SpeedometerGaugeView
-            android:id="@+id/gaugeDataTotal"
-            android:layout_width="54dp"
-            android:layout_height="50dp" />
-
-        <View
-            android:id="@+id/dividerDataMeters"
-            android:layout_width="1dp"
-            android:layout_height="34dp"
-            android:layout_marginHorizontal="3dp"
-            android:background="#33FFFFFF" />
-
-        <com.tubeshield.app.ui.SpeedometerGaugeView
-            android:id="@+id/gaugeDataSpeed"
-            android:layout_width="54dp"
-            android:layout_height="50dp" />
-    </LinearLayout>
 
     <!-- Minimal Full-Screen Launch Splash Overlay -->
     <FrameLayout

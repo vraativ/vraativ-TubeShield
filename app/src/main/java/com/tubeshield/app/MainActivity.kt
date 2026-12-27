@@ -169,7 +169,6 @@ class MainActivity :
     private var dataMeterPrevBytes: Long = -1L
     private var dataMeterPrevSampleMs: Long = 0L
     private var dataMeterSmoothedBps: Double = 0.0
-    private var dataMeterUserDragged: Boolean = false
     private var dataMeterLastTotalBytes: Long = 0L
     private val dataMeterRunnable = object : Runnable {
         override fun run() {
@@ -711,7 +710,6 @@ class MainActivity :
         )
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun setupDataMeters() {
         binding.gaugeDataTotal.configure(label = "DATA", speedMode = false)
         binding.gaugeDataSpeed.configure(label = "SPEED", speedMode = true)
@@ -731,56 +729,19 @@ class MainActivity :
         }
         dataMeterPrevSampleMs = android.os.SystemClock.elapsedRealtime()
 
-        // Smooth touch-drag so the user can park the compact speedometers anywhere on screen.
-        var startRawX = 0f
-        var startRawY = 0f
-        var startTx = 0f
-        var startTy = 0f
-        var moved = false
-        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
-
-        binding.dataMetersOverlay.setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    startRawX = event.rawX
-                    startRawY = event.rawY
-                    startTx = v.translationX
-                    startTy = v.translationY
-                    moved = false
-                    true
-                }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - startRawX
-                    val dy = event.rawY - startRawY
-                    if (!moved && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
-                        moved = true
-                        dataMeterUserDragged = true
-                    }
-                    if (moved) {
-                        val parent = binding.rootContainer
-                        val maxTx = (parent.width - v.right).toFloat()
-                        val minTx = (-v.left).toFloat()
-                        val maxTy = (parent.height - v.bottom).toFloat()
-                        val minTy = (-v.top).toFloat()
-                        v.translationX = (startTx + dx).coerceIn(minTx, maxTx)
-                        v.translationY = (startTy + dy).coerceIn(minTy, maxTy)
-                    }
-                    true
-                }
-                android.view.MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        val totalTxt = formatHumanBytes(dataMeterLastTotalBytes)
-                        val speedTxt = "${formatHumanBytes(dataMeterSmoothedBps.toLong())}/s"
-                        Toast.makeText(
-                            this,
-                            getString(R.string.data_meters_toast, totalTxt, speedTxt),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    true
-                }
-                else -> false
-            }
+        MotionHelper.attachPressSpring(
+            binding.dataMetersOverlay,
+            { currentSettings.animationsEnabled },
+            { currentSettings.hapticsEnabled }
+        )
+        binding.dataMetersOverlay.setOnClickListener {
+            val totalTxt = formatHumanBytes(dataMeterLastTotalBytes)
+            val speedTxt = formatHumanSpeed(dataMeterSmoothedBps.toLong())
+            Toast.makeText(
+                this,
+                getString(R.string.data_meters_toast, totalTxt, speedTxt),
+                Toast.LENGTH_SHORT
+            ).show()
         }
         updateDataMetersUi()
     }
@@ -846,24 +807,32 @@ class MainActivity :
         return when {
             bytes < 1024L -> bytes.toString() to "B"
             bytes < 1024L * 1024L -> (bytes / 1024L).toString() to "KB"
-            bytes < 100L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0)) to "MB"
+            bytes < 10L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0)) to "MB"
             bytes < 1024L * 1024L * 1024L -> (bytes / (1024L * 1024L)).toString() to "MB"
-            else -> String.format(java.util.Locale.US, "%.2f", bytes / (1024.0 * 1024.0 * 1024.0)) to "GB"
+            else -> String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0 * 1024.0)) to "GB"
         }
     }
 
     private fun formatCompactSpeed(bps: Long): Pair<String, String> {
         return when {
-            bps < 1024L -> "0" to "KB/s"
-            bps < 1024L * 1024L -> (bps / 1024L).toString() to "KB/s"
-            bps < 100L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", bps / (1024.0 * 1024.0)) to "MB/s"
-            else -> (bps / (1024L * 1024L)).toString() to "MB/s"
+            bps < 1024L -> "0" to "K/s"
+            bps < 1024L * 1024L -> (bps / 1024L).toString() to "K/s"
+            bps < 10L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", bps / (1024.0 * 1024.0)) to "M/s"
+            else -> (bps / (1024L * 1024L)).toString() to "M/s"
         }
     }
 
     private fun formatHumanBytes(bytes: Long): String {
         val (v, u) = formatCompactData(bytes)
         return "$v $u"
+    }
+
+    private fun formatHumanSpeed(bps: Long): String {
+        return when {
+            bps < 1024L -> "0 KB/s"
+            bps < 1024L * 1024L -> "${bps / 1024L} KB/s"
+            else -> String.format(java.util.Locale.US, "%.1f MB/s", bps / (1024.0 * 1024.0))
+        }
     }
 
     private fun openQualityPicker(isShorts: Boolean) {
@@ -1523,17 +1492,6 @@ class MainActivity :
                 binding.shortsControlsRow.layoutParams = shortsLp
             }
 
-            if (!dataMeterUserDragged) {
-                val meterTop = bars.top + dpToPx(if (isShortsPage) 104 else 58)
-                val meterEnd = bars.right + dpToPx(8)
-                val meterLp = binding.dataMetersOverlay.layoutParams as? ViewGroup.MarginLayoutParams
-                if (meterLp != null && (meterLp.topMargin != meterTop || meterLp.marginEnd != meterEnd)) {
-                    meterLp.topMargin = meterTop
-                    meterLp.marginEnd = meterEnd
-                    binding.dataMetersOverlay.layoutParams = meterLp
-                }
-            }
-
             val dsBottom = maxOf(bars.bottom, ime.bottom) + dpToPx(64)
             val dsLp = binding.btnDataSaverPill.layoutParams as? ViewGroup.MarginLayoutParams
             if (dsLp != null && dsLp.bottomMargin != dsBottom) {
@@ -2069,9 +2027,6 @@ class MainActivity :
         runOnUiThread {
             updateShortsQualityPill(isShorts)
             updateGoldenStarsUi()
-            if (!dataMeterUserDragged) {
-                ViewCompat.requestApplyInsets(binding.rootContainer)
-            }
         }
     }
 

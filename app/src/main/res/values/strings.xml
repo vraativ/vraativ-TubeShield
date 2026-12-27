@@ -60,7 +60,7 @@
     <string name="toggle_golden_stars_title">Golden Stars</string>
     <string name="toggle_golden_stars_desc">Show twinkling stars in Liquid Glass (auto-hidden on videos)</string>
     <string name="toggle_data_meters_title">Data Speedometers</string>
-    <string name="toggle_data_meters_desc">Compact live meters for total data used &amp; speed (draggable)</string>
+    <string name="toggle_data_meters_desc">Micro live meters in top bar next to TubeShield &amp; Mic</string>
     <string name="data_meters_toast">Session: %1$s · Speed: %2$s</string>
     <string name="video_quality_label">Video Quality</string>
     <string name="video_quality_title">Adjust Video Quality</string>

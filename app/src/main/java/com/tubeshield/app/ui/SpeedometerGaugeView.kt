@@ -196,18 +196,20 @@ class SpeedometerGaugeView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val strokeW = 3.2f * density
-        val radius = (min(w, h) * 0.45f) - strokeW
+        val dim = min(w, h)
+        val isMicro = dim < 40f * density
+        val strokeW = (dim * 0.088f).coerceIn(1.7f * density, 3.2f * density)
+        val radius = (dim * 0.45f) - strokeW
         if (radius <= 2f) return
         val cx = w * 0.5f
-        val cy = h * 0.54f
+        val cy = h * (if (isMicro) 0.55f else 0.54f)
 
         arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
         trackPaint.strokeWidth = strokeW
-        glowPaint.strokeWidth = strokeW * 2.15f
+        glowPaint.strokeWidth = strokeW * 1.9f
         progressPaint.strokeWidth = strokeW
-        tickPaint.strokeWidth = 1.1f * density
-        needlePaint.strokeWidth = 1.6f * density
+        tickPaint.strokeWidth = (strokeW * 0.34f).coerceAtLeast(0.7f * density)
+        needlePaint.strokeWidth = (strokeW * 0.52f).coerceAtLeast(1.0f * density)
 
         val startAngle = 150f
         val maxSweep = 240f
@@ -224,7 +226,7 @@ class SpeedometerGaugeView @JvmOverloads constructor(
 
         // 5 delicate radial ticks around the dial
         val tickOuter = radius - strokeW * 0.85f
-        val tickInner = tickOuter - 2.6f * density
+        val tickInner = tickOuter - (if (isMicro) 1.6f else 2.6f) * density
         for (i in 0..4) {
             val deg = startAngle + (maxSweep * i / 4f)
             val rad = Math.toRadians(deg.toDouble())
@@ -247,18 +249,23 @@ class SpeedometerGaugeView @JvmOverloads constructor(
         val ny = cy + (sin(needleRad) * needleLen).toFloat()
         canvas.drawLine(cx, cy, nx, ny, needlePaint)
 
-        // Glowing pivot dot (subtle, keeps value text crisp)
-        canvas.drawCircle(cx, cy, 3.0f * density, pivotGlowPaint)
-        canvas.drawCircle(cx, cy, 1.7f * density, pivotPaint)
+        // Glowing pivot dot
+        canvas.drawCircle(cx, cy, strokeW * 0.88f, pivotGlowPaint)
+        canvas.drawCircle(cx, cy, strokeW * 0.50f, pivotPaint)
 
-        // Value + Unit + Label below the needle pivot
-        valuePaint.textSize = (min(w, h) * 0.21f).coerceAtLeast(8.5f * density)
-        unitPaint.textSize = (min(w, h) * 0.135f).coerceAtLeast(5.8f * density)
-        labelPaint.textSize = (min(w, h) * 0.115f).coerceAtLeast(5.2f * density)
-
-        val valueY = cy - radius * 0.22f
-        canvas.drawText(valueText, cx, valueY, valuePaint)
-        canvas.drawText(unitText, cx, cy + radius * 0.44f, unitPaint)
-        canvas.drawText(labelText, cx, cy + radius * 0.78f, labelPaint)
+        if (isMicro) {
+            // Crisp compact reading: bold number above pivot, short unit below
+            valuePaint.textSize = (dim * 0.27f).coerceAtLeast(6.5f * density)
+            unitPaint.textSize = (dim * 0.19f).coerceAtLeast(4.8f * density)
+            canvas.drawText(valueText, cx, cy - radius * 0.22f, valuePaint)
+            canvas.drawText(unitText, cx, cy + radius * 0.68f, unitPaint)
+        } else {
+            valuePaint.textSize = (dim * 0.21f).coerceAtLeast(8.5f * density)
+            unitPaint.textSize = (dim * 0.135f).coerceAtLeast(5.8f * density)
+            labelPaint.textSize = (dim * 0.115f).coerceAtLeast(5.2f * density)
+            canvas.drawText(valueText, cx, cy - radius * 0.22f, valuePaint)
+            canvas.drawText(unitText, cx, cy + radius * 0.44f, unitPaint)
+            canvas.drawText(labelText, cx, cy + radius * 0.78f, labelPaint)
+        }
     }
 }
