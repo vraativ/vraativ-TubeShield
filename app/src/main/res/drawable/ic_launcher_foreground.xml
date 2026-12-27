@@ -1,19 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Emerald Shield -->
+
+    <!-- Soft ambient drop shadow beneath the gold YouTube badge -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M54,22L30,32v18c0,16.2 10.2,31.2 24,36 13.8,-4.8 24,-19.8 24,-36V32L54,22z" />
-    <!-- Inner dark shield cutout -->
+        android:fillAlpha="0.55"
+        android:fillColor="#000000"
+        android:pathData="M34.5,37.0 L73.5,37.0 C79.5,37.0 83.2,40.7 83.7,46.7 C84.1,51.0 84.1,60.0 83.7,64.3 C83.2,70.3 79.5,74.0 73.5,74.0 L34.5,74.0 C28.5,74.0 24.8,70.3 24.3,64.3 C23.9,60.0 23.9,51.0 24.3,46.7 C24.8,40.7 28.5,37.0 34.5,37.0 Z" />
+
+    <!-- Outer metallic bronze/gold bevel frame -->
     <path
-        android:fillColor="#0F1413"
-        android:pathData="M54,28L36,35.5v14.5c0,12.5 7.7,24.2 18,28.5 10.3,-4.3 18,-16 18,-28.5V35.5L54,28z" />
-    <!-- Play triangle -->
+        android:pathData="M34.5,33.5 L73.5,33.5 C79.8,33.5 83.6,37.3 84.2,43.6 C84.6,48.2 84.6,59.8 84.2,64.4 C83.6,70.7 79.8,74.5 73.5,74.5 L34.5,74.5 C28.2,74.5 24.4,70.7 23.8,64.4 C23.4,59.8 23.4,48.2 23.8,43.6 C24.4,37.3 28.2,33.5 34.5,33.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="75"
+                android:startX="28"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#FFF7CC" android:offset="0.0" />
+                <item android:color="#F8CE4E" android:offset="0.28" />
+                <item android:color="#C98A12" android:offset="0.65" />
+                <item android:color="#7D4F06" android:offset="0.88" />
+                <item android:color="#F0BC3A" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Main brushed 3D metallic gold YouTube rounded rectangle -->
     <path
-        android:fillColor="#FF4E45"
-        android:pathData="M48,42l18,11 -18,11z" />
+        android:pathData="M35.2,35.3 L72.8,35.3 C78.5,35.3 81.9,38.7 82.4,44.4 C82.8,48.8 82.8,59.2 82.4,63.6 C81.9,69.3 78.5,72.7 72.8,72.7 L35.2,72.7 C29.5,72.7 26.1,69.3 25.6,63.6 C25.2,59.2 25.2,48.8 25.6,44.4 C26.1,38.7 29.5,35.3 35.2,35.3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="76"
+                android:endY="73"
+                android:startX="30"
+                android:startY="34"
+                android:type="linear">
+                <item android:color="#FFEFA3" android:offset="0.0" />
+                <item android:color="#F7C73E" android:offset="0.26" />
+                <item android:color="#E09E1B" android:offset="0.56" />
+                <item android:color="#B37209" android:offset="0.82" />
+                <item android:color="#E7AE2A" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top glossy champagne specular sheen curve -->
+    <path
+        android:fillAlpha="0.30"
+        android:pathData="M35.5,36.2 L72.5,36.2 C77.6,36.2 80.7,39.2 81.2,44.3 L81.4,46.6 C71.0,51.2 44.0,52.8 26.3,47.8 L26.5,44.3 C27.0,39.2 30.2,36.2 35.5,36.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="52"
+                android:startX="54"
+                android:startY="36"
+                android:type="linear">
+                <item android:color="#FFFFFF" android:offset="0.0" />
+                <item android:color="#00FFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp bottom rim bounce highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.2,35.3 L72.8,35.3 C78.5,35.3 81.9,38.7 82.4,44.4 C82.8,48.8 82.8,59.2 82.4,63.6 C81.9,69.3 78.5,72.7 72.8,72.7 L35.2,72.7 C29.5,72.7 26.1,69.3 25.6,63.6 C25.2,59.2 25.2,48.8 25.6,44.4 C26.1,38.7 29.5,35.3 35.2,35.3 Z"
+        android:strokeAlpha="0.35"
+        android:strokeColor="#FFF7CC"
+        android:strokeWidth="0.65" />
+
+    <!-- Subtle inner highlight shadow beneath play triangle -->
+    <path
+        android:fillAlpha="0.45"
+        android:fillColor="#FFF0B3"
+        android:pathData="M47.6,45.8 C47.6,44.8 48.7,44.2 49.6,44.7 L65.2,53.9 C66.1,54.4 66.1,55.7 65.2,56.2 L49.6,65.4 C48.7,65.9 47.6,65.3 47.6,64.3 Z" />
+
+    <!-- Deep obsidian chamfered YouTube Play triangle (high contrast, ultra-luxury) -->
+    <path
+        android:pathData="M47.2,44.7 C47.2,43.6 48.4,43.0 49.3,43.5 L65.0,52.8 C65.9,53.3 65.9,54.7 65.0,55.2 L49.3,64.5 C48.4,65.0 47.2,64.4 47.2,63.3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="63"
+                android:endY="62"
+                android:startX="47"
+                android:startY="43"
+                android:type="linear">
+                <item android:color="#2E2514" android:offset="0.0" />
+                <item android:color="#110E08" android:offset="0.5" />
+                <item android:color="#060504" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Delicate diamond sparkle glint at top-right corner -->
+    <path
+        android:fillAlpha="0.92"
+        android:fillColor="#FFFBE0"
+        android:pathData="M78.0,29.5 L79.0,32.7 L82.2,33.7 L79.0,34.7 L78.0,37.9 L77.0,34.7 L73.8,33.7 L77.0,32.7 Z" />
+    <path
+        android:fillAlpha="0.72"
+        android:fillColor="#FFEFA3"
+        android:pathData="M30.0,68.8 L30.6,70.8 L32.6,71.4 L30.6,72.0 L30.0,74.0 L29.4,72.0 L27.4,71.4 L29.4,70.8 Z" />
 </vector>
