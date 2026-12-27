@@ -1,0 +1,34 @@
+package com.tubeshield.app.data
+
+data class AppSettings(
+    val masterEnabled: Boolean = true,
+    val blockAdRequestsAndBanners: Boolean = true,
+    val autoSkipVideoAds: Boolean = true,
+    val deepJsonAdStripping: Boolean = true,
+    val sponsorBlockEnabled: Boolean = true,
+    val backgroundAudioEnabled: Boolean = true,
+    val hideShorts: Boolean = false,
+    val darkModeEnabled: Boolean = false,
+    val liquidGlassEnabled: Boolean = false,
+    val preferredVideoQuality: String = "auto",
+    val preferredShortsQuality: String = "auto",
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val loopVideoEnabled: Boolean = false,
+    val hapticsEnabled: Boolean = true,
+    val animationsEnabled: Boolean = true,
+    val sponsorCategories: Set<String> = DEFAULT_SPONSOR_CATEGORIES
+) {
+    companion object {
+        val ALL_SPONSOR_CATEGORIES = listOf(
+            "sponsor" to "Sponsor",
+            "selfpromo" to "Self-Promo",
+            "interaction" to "Interaction",
+            "intro" to "Intro",
+            "outro" to "Outro",
+            "preview" to "Preview",
+            "filler" to "Filler"
+        )
+
+        val DEFAULT_SPONSOR_CATEGORIES = setOf("sponsor", "selfpromo")
+    }
+}

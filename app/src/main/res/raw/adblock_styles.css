@@ -1,0 +1,76 @@
+/* TubeShield Cosmetic Ad Blocking Styles (m.youtube.com & www.youtube.com) */
+
+/* Mobile YouTube promoted & in-feed ads */
+ytm-promoted-sparkles-web-renderer,
+ytm-promoted-sparkles-text-search-renderer,
+ytm-promoted-video-renderer,
+ytm-statement-banner-renderer,
+ytm-companion-ad-renderer,
+ytm-in-feed-ad-layout-renderer,
+ytm-ad-slot-renderer,
+ytm-carousel-ad-renderer,
+ytm-search-pyv-renderer,
+ytm-paid-content-overlay-renderer,
+ytm-banner-promo-renderer,
+ytm-mealbar-promo-renderer,
+ytm-upsell-dialog-renderer,
+ytm-rich-item-renderer:has(ytm-ad-slot-renderer),
+ytm-rich-item-renderer:has(ytm-in-feed-ad-layout-renderer),
+ytm-item-section-renderer:has(> lazy-list > ad-slot-renderer),
+ytm-item-section-renderer:has(ytm-promoted-sparkles-web-renderer),
+ytm-item-section-renderer:has(ytm-ad-slot-renderer),
+
+/* Desktop YouTube ad renderers */
+ytd-ad-slot-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytd-display-ad-renderer,
+ytd-banner-promo-renderer,
+ytd-statement-banner-renderer,
+ytd-promoted-sparkles-web-renderer,
+ytd-promoted-sparkles-text-search-renderer,
+ytd-promoted-video-renderer,
+ytd-companion-slot-renderer,
+ytd-action-companion-ad-renderer,
+ytd-player-legacy-desktop-watch-ads-renderer,
+ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
+ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer),
+ytd-rich-section-renderer:has(ytd-statement-banner-renderer),
+ytd-merch-shelf-renderer,
+ytd-mealbar-promo-renderer,
+
+/* Generic / shared ad slots & player overlays */
+ad-slot-renderer,
+#player-ads,
+#masthead-ad,
+#offer-module,
+.video-ads,
+.ytp-ad-overlay-container,
+.ytp-ad-overlay-slot,
+.ytp-ad-image-overlay,
+.ytp-ad-text-overlay,
+.ytp-ad-message-container,
+.ytp-featured-product,
+.ytm-promoted-sparkles-web-renderer,
+.companion-ad-container,
+.ad-container,
+.ad-div,
+.sparkles-light-cta,
+a[href^="https://www.googleadservices.com"],
+a[href^="https://ad.doubleclick.net"] {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+}
+
+/* Keep YouTube player clean when ad classes flicker briefly */
+.html5-video-player.ad-showing .ytp-ad-player-overlay-instream-info,
+.html5-video-player.ad-showing .ytp-ad-survey-player-overlay-view-model {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}

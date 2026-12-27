@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary">
+
+    <LinearLayout
+        android:id="@+id/mainContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Compact TubeShield Top Bar -->
+        <LinearLayout
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@color/bg_topbar"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp">
+
+            <!-- Shield Dashboard Trigger Pill -->
+            <LinearLayout
+                android:id="@+id/btnShieldDashboard"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_shield_pill_active"
+                android:clickable="true"
+                android:contentDescription="@string/dashboard_title"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="8dp">
+
+                <ImageView
+                    android:id="@+id/ivShieldIcon"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shield"
+                    app:tint="@color/shield_active" />
+
+                <TextView
+                    android:id="@+id/tvShieldTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/app_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvBlockedBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="20dp"
+                    android:layout_marginStart="7dp"
+                    android:background="@drawable/bg_counter_badge"
+                    android:gravity="center"
+                    android:minWidth="22dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="0"
+                    android:textColor="@color/counter_badge_text"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <!-- Download Button -->
+            <ImageButton
+                android:id="@+id/btnDownload"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/download_video"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_download"
+                app:tint="@color/text_secondary" />
+
+            <!-- Navigation Controls -->
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_back"
+                app:tint="@color/text_secondary" />
+
+            <ImageButton
+                android:id="@+id/btnForward"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Forward"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_forward"
+                app:tint="@color/text_secondary" />
+
+            <ImageButton
+                android:id="@+id/btnReload"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/refresh_page"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_refresh"
+                app:tint="@color/text_secondary" />
+
+            <ImageButton
+                android:id="@+id/btnHome"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Home"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_home"
+                app:tint="@color/text_secondary" />
+        </LinearLayout>
+
+        <!-- Hairline Divider + Loading Bar -->
+        <FrameLayout
+            android:id="@+id/dividerBar"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:background="@color/stroke_subtle">
+
+            <ProgressBar
+                android:id="@+id/progressBar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:indeterminate="false"
+                android:max="100"
+                android:progressBackgroundTint="@android:color/transparent"
+                android:progressTint="@color/shield_active"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- YouTube WebView (keeps media alive when minimized/screen off) -->
+        <com.tubeshield.app.ui.BackgroundPlayWebView
+            android:id="@+id/webView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/bg_primary" />
+    </LinearLayout>
+
+    <!-- Floating Shorts Quality Adjust Pill (shown only on /shorts/ pages) -->
+    <TextView
+        android:id="@+id/btnShortsQuality"
+        android:layout_width="wrap_content"
+        android:layout_height="32dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="60dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_zoom_pill"
+        android:clickable="true"
+        android:contentDescription="@string/shorts_quality_title"
+        android:elevation="6dp"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackgroundBorderless"
+        android:gravity="center"
+        android:paddingHorizontal="12dp"
+        android:text="Auto ▾"
+        android:textColor="#F4F4F5"
+        android:textSize="11.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Fullscreen Video Overlay Container (supports pinch-to-zoom) -->
+    <com.tubeshield.app.ui.ZoomableFullscreenLayout
+        android:id="@+id/fullscreenContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvZoomPill"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_zoom_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="16dp"
+            android:text="Fit to screen"
+            android:textColor="#F4F4F5"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </com.tubeshield.app.ui.ZoomableFullscreenLayout>
+
+</FrameLayout>

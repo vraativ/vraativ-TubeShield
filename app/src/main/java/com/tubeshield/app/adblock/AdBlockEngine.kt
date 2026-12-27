@@ -1,0 +1,197 @@
+package com.tubeshield.app.adblock
+
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
+import java.net.URI
+import java.util.Locale
+
+data class BlockDecision(
+    val blocked: Boolean,
+    val reason: String = "",
+    val isJsonResponse: Boolean = false
+)
+
+/**
+ * High-precision network ad blocker for YouTube WebView requests.
+ * Avoids blocking core playback endpoints so normal video streams stay reliable.
+ */
+object AdBlockEngine {
+
+    private val blockedDomains: Set<String> = hashSetOf(
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "googletagservices.com",
+        "googletagmanager.com",
+        "google-analytics.com",
+        "analytics.google.com",
+        "adservice.google.com",
+        "ads.youtube.com",
+        "2mdn.net",
+        "imasdk.googleapis.com",
+        "moatads.com",
+        "scorecardresearch.com",
+        "innovid.com",
+        "serving-sys.com",
+        "adnxs.com",
+        "adsafeprotected.com",
+        "amazon-adsystem.com",
+        "criteo.com",
+        "taboola.com",
+        "outbrain.com",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "quantserve.com",
+        "zedo.com",
+        "doubleverify.com",
+        "fwmrm.net",
+        "adform.net",
+        "openx.net",
+        "casalemedia.com",
+        "yieldlab.net"
+    )
+
+    private val youtubeAdPaths: List<String> = listOf(
+        "/pagead/",
+        "/api/stats/ads",
+        "/api/stats/atr",
+        "/get_midroll_info",
+        "/youtubei/v1/player/ad_break",
+        "/ptracking",
+        "/pcs/activeview"
+    )
+
+    private val jsonAdPaths: Set<String> = hashSetOf(
+        "/youtubei/v1/player/ad_break",
+        "/get_midroll_info"
+    )
+
+    private val adServiceRegex = Regex("""^([a-z0-9-]+\.)*adservice\.google\.[a-z.]+$""")
+
+    fun evaluateUrl(rawUrl: String?): BlockDecision {
+        if (rawUrl.isNullOrBlank()) return BlockDecision(false)
+
+        // Fast-path common safe asset/stream requests before URI parsing & regex matching
+        if (rawUrl.contains("i.ytimg.com/", ignoreCase = true) ||
+            rawUrl.contains("yt3.ggpht.com/", ignoreCase = true) ||
+            rawUrl.contains("fonts.gstatic.com/", ignoreCase = true)
+        ) {
+            return BlockDecision(false)
+        }
+        if (rawUrl.contains(".googlevideo.com/", ignoreCase = true) &&
+            !rawUrl.contains("adformat=", ignoreCase = true)
+        ) {
+            return BlockDecision(false)
+        }
+
+        val uri = try {
+            URI(rawUrl)
+        } catch (_: Exception) {
+            return BlockDecision(false)
+        }
+
+        val scheme = uri.scheme?.lowercase(Locale.US) ?: return BlockDecision(false)
+        if (scheme != "http" && scheme != "https") {
+            return BlockDecision(false)
+        }
+
+        val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return BlockDecision(false)
+        val path = uri.rawPath?.lowercase(Locale.US) ?: ""
+        val query = uri.rawQuery?.lowercase(Locale.US) ?: ""
+
+        // 1. Exact or subdomain match against known ad/tracker domains
+        val matchedDomain = findBlockedDomain(host)
+        if (matchedDomain != null) {
+            return BlockDecision(true, matchedDomain)
+        }
+
+        // 2. Localized Google adservice domains (e.g., adservice.google.co.in)
+        if (adServiceRegex.matches(host)) {
+            return BlockDecision(true, host)
+        }
+
+        // 3. YouTube first-party ad/telemetry endpoints
+        if (isYouTubeHost(host)) {
+            for (adPath in youtubeAdPaths) {
+                if (path.startsWith(adPath) || path.contains(adPath)) {
+                    return BlockDecision(true, "$host$adPath", isJsonResponse = adPath in jsonAdPaths)
+                }
+            }
+            if (path == "/generate_204" && (query.contains("ad_type=") || query.contains("adview="))) {
+                return BlockDecision(true, "$host/generate_204 (ad)")
+            }
+        }
+
+        // 4. GoogleVideo ad-tagged playback URLs only (leave normal streams untouched)
+        if (host.endsWith(".googlevideo.com") || host == "googlevideo.com") {
+            if (query.contains("adformat=")) {
+                return BlockDecision(true, "googlevideo (ad stream)")
+            }
+        }
+
+        // 5. Generic Google activeview / pagead paths on google.* hosts
+        if ((host == "www.google.com" || host.startsWith("www.google.")) &&
+            (path.startsWith("/pagead/") || path.startsWith("/ads/"))
+        ) {
+            return BlockDecision(true, "$host$path")
+        }
+
+        return BlockDecision(false)
+    }
+
+    fun isYouTubeHost(host: String): Boolean {
+        val h = host.lowercase(Locale.US).trimEnd('.')
+        return h == "youtube.com" ||
+            h.endsWith(".youtube.com") ||
+            h == "youtube-nocookie.com" ||
+            h.endsWith(".youtube-nocookie.com")
+    }
+
+    fun isYouTubeOrRelatedUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = try {
+            URI(rawUrl)
+        } catch (_: Exception) {
+            return false
+        }
+        val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return false
+        return isYouTubeHost(host) || host == "youtu.be"
+    }
+
+    fun createEmptyResponse(isJson: Boolean = false): WebResourceResponse {
+        if (isJson) {
+            return WebResourceResponse(
+                "application/json",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf(
+                    "Cache-Control" to "no-store",
+                    "Access-Control-Allow-Origin" to "*"
+                ),
+                ByteArrayInputStream("{}".toByteArray(Charsets.UTF_8))
+            )
+        }
+        return WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            204,
+            "No Content",
+            mapOf(
+                "Cache-Control" to "no-store",
+                "Access-Control-Allow-Origin" to "*"
+            ),
+            ByteArrayInputStream(ByteArray(0))
+        )
+    }
+
+    private fun findBlockedDomain(host: String): String? {
+        var current = host
+        while (true) {
+            if (current in blockedDomains) return current
+            val dot = current.indexOf('.')
+            if (dot <= 0 || dot >= current.length - 1) return null
+            current = current.substring(dot + 1)
+        }
+    }
+}

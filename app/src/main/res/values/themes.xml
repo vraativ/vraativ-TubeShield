@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TubeShield" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/shield_active</item>
+        <item name="colorOnPrimary">@color/counter_badge_text</item>
+        <item name="colorSecondary">@color/accent_emerald</item>
+        <item name="android:colorBackground">@color/bg_primary</item>
+        <item name="colorSurface">@color/bg_sheet</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:windowBackground">@color/bg_primary</item>
+        <item name="android:statusBarColor">@color/bg_topbar</item>
+        <item name="android:navigationBarColor">@color/bg_primary</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:isLightTheme">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.TubeShield.BottomSheet</item>
+    </style>
+
+    <style name="ThemeOverlay.TubeShield.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.TubeShield.BottomSheet</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:navigationBarColor">@color/bg_sheet</item>
+    </style>
+
+    <style name="Widget.TubeShield.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/bg_sheet</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.TubeShield.TopRounded</item>
+    </style>
+
+    <style name="ShapeAppearance.TubeShield.TopRounded" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">24dp</item>
+        <item name="cornerSizeTopRight">24dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+</resources>

@@ -1,0 +1,1676 @@
+package com.tubeshield.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.tubeshield.app.adblock.AdBlockBridge
+import com.tubeshield.app.adblock.AdBlockBridgeListener
+import com.tubeshield.app.adblock.AdBlockEngine
+import com.tubeshield.app.data.AppSettings
+import com.tubeshield.app.data.PrefsManager
+import com.tubeshield.app.databinding.ActivityMainBinding
+import com.tubeshield.app.download.DownloadResult
+import com.tubeshield.app.download.GalleryDownloader
+import com.tubeshield.app.download.InnertubeClientResolver
+import com.tubeshield.app.download.VideoDownloadHelper
+import com.tubeshield.app.download.VideoFormatOption
+import com.tubeshield.app.player.ShortsQualityHelper
+import com.tubeshield.app.service.BackgroundAudioService
+import com.tubeshield.app.sponsorblock.SponsorBlockClient
+import com.tubeshield.app.ui.DashboardBottomSheet
+import com.tubeshield.app.ui.LiquidGlassHelper
+import com.tubeshield.app.ui.MotionHelper
+import com.tubeshield.app.ui.ZoomMath
+import com.tubeshield.app.util.Formatters
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+class MainActivity : AppCompatActivity(), AdBlockBridgeListener, DashboardBottomSheet.Callback {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var prefsManager: PrefsManager
+    private val sponsorBlockClient = SponsorBlockClient()
+
+    @Volatile
+    private var currentSettings: AppSettings = AppSettings()
+
+    private lateinit var adBlockCssText: String
+    private lateinit var hideShortsCssText: String
+    private lateinit var liquidGlassLightCssText: String
+    private lateinit var liquidGlassDarkCssText: String
+    private lateinit var motionCssText: String
+    private lateinit var adBlockScriptText: String
+    private lateinit var bgDocStartScriptText: String
+
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    @Volatile
+    private var isVideoPlaying: Boolean = false
+    @Volatile
+    private var currentVideoTitle: String = "YouTube"
+    @Volatile
+    private var isInBackground: Boolean = false
+    @Volatile
+    private var bgSessionActive: Boolean = false
+    private var currentVideoId: String = ""
+    @Volatile
+    private var isShortsPage: Boolean = false
+    private var lastBadgeCountShown: Long = -1L
+    private var sponsorFetchJob: Job? = null
+    private var pendingDownload: PendingDownload? = null
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val badgeUpdatePending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var baseTopBarHeightPx: Int = 0
+    private val viewportResetRunnable = Runnable {
+        resetWebViewportAfterFullscreen()
+    }
+    private val hideZoomPillRunnable = Runnable {
+        binding.tvZoomPill.animate()
+            .alpha(0f)
+            .setDuration(220L)
+            .withEndAction {
+                binding.tvZoomPill.visibility = View.GONE
+            }
+            .start()
+    }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
+    private val storagePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pending = pendingDownload
+            pendingDownload = null
+            if (granted && pending != null) {
+                executeGalleryDownload(pending.format, pending.title)
+            } else if (!granted) {
+                Toast.makeText(this, R.string.download_storage_denied, Toast.LENGTH_LONG).show()
+            }
+        }
+
+    private data class PendingDownload(
+        val format: VideoFormatOption,
+        val title: String
+    )
+
+    private val playbackControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(BackgroundAudioService.EXTRA_COMMAND) ?: return
+            when (command) {
+                BackgroundAudioService.CMD_PLAY -> {
+                    bgSessionActive = true
+                    updateWebViewKeepAlive()
+                    binding.webView.evaluateJavascript(
+                        "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(true); }",
+                        null
+                    )
+                }
+                BackgroundAudioService.CMD_PAUSE -> {
+                    binding.webView.evaluateJavascript(
+                        "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(false); }",
+                        null
+                    )
+                }
+                BackgroundAudioService.CMD_STOP -> {
+                    bgSessionActive = false
+                    isVideoPlaying = false
+                    updateWebViewKeepAlive()
+                    binding.webView.evaluateJavascript(
+                        "if (window.__tubeShieldSetPlaying) { window.__tubeShieldSetPlaying(false); }",
+                        null
+                    )
+                    if (isInBackground) {
+                        binding.webView.onPause()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        prefsManager = PrefsManager(this)
+        currentSettings = prefsManager.getSettings()
+        AppCompatDelegate.setDefaultNightMode(
+            if (currentSettings.darkModeEnabled) AppCompatDelegate.MODE_NIGHT_YES
+            else AppCompatDelegate.MODE_NIGHT_NO
+        )
+
+        super.onCreate(savedInstanceState)
+
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        setupEdgeToEdgeInsets()
+        enableHighRefreshRate()
+
+        adBlockCssText = readRawResource(R.raw.adblock_styles)
+        hideShortsCssText = readRawResource(R.raw.hide_shorts_styles)
+        liquidGlassLightCssText = readRawResource(R.raw.liquid_glass_light)
+        liquidGlassDarkCssText = readRawResource(R.raw.liquid_glass_dark)
+        motionCssText = readRawResource(R.raw.motion_enhancements)
+        adBlockScriptText = readRawResource(R.raw.adblock_script)
+        bgDocStartScriptText = readRawResource(R.raw.background_play_doc_start)
+
+        ContextCompat.registerReceiver(
+            this,
+            playbackControlReceiver,
+            IntentFilter(BackgroundAudioService.ACTION_CONTROL_BROADCAST),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        setupTopBar()
+        setupWebView()
+        setupFullscreenZoom()
+        setupBackNavigation()
+        applyAppTheme(currentSettings.darkModeEnabled)
+        updateWebViewKeepAlive()
+
+        if (currentSettings.backgroundAudioEnabled) {
+            requestNotificationPermissionIfNeeded()
+        }
+
+        val initialUrl = extractSupportedIntentUrl(intent) ?: HOME_URL
+        binding.webView.loadUrl(initialUrl)
+
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                maybeCheckForUpdatesOnLaunch()
+            }
+        }, 2500L)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableHighRefreshRate()
+        ViewCompat.requestApplyInsets(binding.rootContainer)
+        binding.rootContainer.post {
+            if (!isFinishing && !isDestroyed) {
+                ViewCompat.requestApplyInsets(binding.rootContainer)
+                if (customView == null) {
+                    resetWebViewportAfterFullscreen()
+                }
+            }
+        }
+        if (customView == null) {
+            mainHandler.removeCallbacks(viewportResetRunnable)
+            mainHandler.postDelayed(viewportResetRunnable, 200L)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSupportedIntentUrl(intent)?.let { url ->
+            binding.webView.loadUrl(url)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isVideoPlaying) return
+
+        if (currentSettings.backgroundAudioEnabled) {
+            enterBackgroundAudioMode()
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
+            try {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            } catch (_: Exception) {
+                // Device may not allow PiP in current state
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        binding.topBar.visibility = if (isInPictureInPictureMode || customView != null) {
+            View.GONE
+        } else {
+            View.VISIBLE
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isInBackground = false
+        bgSessionActive = false
+        updateWebViewKeepAlive()
+        BackgroundAudioService.stop(this)
+        binding.webView.onResume()
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldOnAppBackgrounded) { window.__tubeShieldOnAppBackgrounded(false); }",
+            null
+        )
+    }
+
+    override fun onPause() {
+        isInBackground = true
+        prefsManager.flushPendingStats()
+        val keepAliveForBgAudio = currentSettings.backgroundAudioEnabled && (isVideoPlaying || bgSessionActive)
+        if (keepAliveForBgAudio) {
+            enterBackgroundAudioMode()
+        } else {
+            updateWebViewKeepAlive()
+            if (!isInPictureInPictureModeCompat()) {
+                binding.webView.onPause()
+            }
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        sponsorFetchJob?.cancel()
+        mainHandler.removeCallbacks(hideZoomPillRunnable)
+        mainHandler.removeCallbacks(viewportResetRunnable)
+        prefsManager.flushPendingStats()
+        bgSessionActive = false
+        updateWebViewKeepAlive()
+        BackgroundAudioService.stop(this)
+        try {
+            unregisterReceiver(playbackControlReceiver)
+        } catch (_: Exception) {}
+        binding.webView.apply {
+            stopLoading()
+            removeJavascriptInterface(JS_BRIDGE_NAME)
+            destroy()
+        }
+        super.onDestroy()
+    }
+
+    private fun enterBackgroundAudioMode() {
+        bgSessionActive = true
+        updateWebViewKeepAlive()
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldOnAppBackgrounded) { window.__tubeShieldOnAppBackgrounded(true); }",
+            null
+        )
+        // Always start foreground service (even if user muted notifications) so Android keeps playback alive.
+        BackgroundAudioService.start(this, currentVideoTitle, isVideoPlaying)
+    }
+
+    private fun updateWebViewKeepAlive() {
+        binding.webView.keepAliveInBackground =
+            currentSettings.backgroundAudioEnabled && (isVideoPlaying || (isInBackground && bgSessionActive))
+    }
+
+    private fun setupTopBar() {
+        val animEnabled = { currentSettings.animationsEnabled }
+        val hapticsEnabled = { currentSettings.hapticsEnabled }
+        listOf(
+            binding.btnShieldDashboard,
+            binding.btnDownload,
+            binding.btnBack,
+            binding.btnForward,
+            binding.btnReload,
+            binding.btnHome,
+            binding.btnShortsQuality,
+            binding.tvZoomPill
+        ).forEach { v ->
+            MotionHelper.attachPressSpring(v, animEnabled, hapticsEnabled)
+        }
+
+        binding.btnShieldDashboard.setOnClickListener {
+            openDashboard()
+        }
+        binding.btnDownload.setOnClickListener {
+            onDownloadButtonClicked()
+        }
+        binding.btnBack.setOnClickListener {
+            if (binding.webView.canGoBack()) {
+                binding.webView.goBack()
+            }
+        }
+        binding.btnForward.setOnClickListener {
+            if (binding.webView.canGoForward()) {
+                binding.webView.goForward()
+            }
+        }
+        binding.btnReload.setOnClickListener {
+            binding.webView.reload()
+        }
+        binding.btnHome.setOnClickListener {
+            binding.webView.loadUrl(HOME_URL)
+        }
+        binding.btnShortsQuality.setOnClickListener {
+            openQualityPicker(isShorts = true)
+        }
+        updateDownloadButtonTint()
+        updateShortsQualityPill(isShortsPage)
+    }
+
+    private fun updateShortsQualityPill(isShorts: Boolean) {
+        isShortsPage = isShorts
+        val label = ShortsQualityHelper.shortBadgeLabel(currentSettings.preferredShortsQuality)
+        binding.btnShortsQuality.text = "$label ▾"
+        MotionHelper.animatePillVisibility(
+            binding.btnShortsQuality,
+            show = isShorts && customView == null,
+            enabled = currentSettings.animationsEnabled
+        )
+    }
+
+    private fun openQualityPicker(isShorts: Boolean) {
+        val jsCall = if (isShorts) {
+            "window.__tubeShieldGetQualityInfo ? window.__tubeShieldGetQualityInfo(true) : ''"
+        } else {
+            "window.__tubeShieldGetQualityInfo ? window.__tubeShieldGetQualityInfo(false) : ''"
+        }
+        binding.webView.evaluateJavascript(jsCall) { raw ->
+            if (isFinishing || isDestroyed) return@evaluateJavascript
+            val jsonText = decodeJsStringResult(raw)
+            val info = try {
+                if (jsonText.isNotBlank()) JSONObject(jsonText) else null
+            } catch (_: Exception) {
+                null
+            }
+            val fallback = if (isShorts) ShortsQualityHelper.PRESET_OPTIONS else ShortsQualityHelper.VIDEO_PRESET_OPTIONS
+            val options = ShortsQualityHelper.parseAvailableOptions(info?.optJSONArray("available"), fallback)
+            val currentPref = ShortsQualityHelper.normalizeId(
+                if (isShorts) currentSettings.preferredShortsQuality else currentSettings.preferredVideoQuality
+            )
+            val currentPlaying = info?.optString("current", "")?.trim().orEmpty()
+            val selectedId = if (currentPref != "auto") currentPref else ShortsQualityHelper.normalizeId(currentPlaying)
+            val checkedIndex = options.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+            val labels = options.map { it.label }.toTypedArray()
+
+            MaterialAlertDialogBuilder(this)
+                .setTitle(if (isShorts) R.string.shorts_quality_title else R.string.video_quality_title)
+                .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                    val chosen = options[which]
+                    if (isShorts) {
+                        applyAndSaveShortsQuality(chosen.id, chosen.label)
+                    } else {
+                        applyAndSaveVideoQuality(chosen.id, chosen.label)
+                    }
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun applyAndSaveVideoQuality(qualityId: String, displayLabel: String? = null) {
+        val normalized = ShortsQualityHelper.normalizeId(qualityId)
+        val updated = currentSettings.copy(preferredVideoQuality = normalized)
+        currentSettings = updated
+        prefsManager.saveSettings(updated)
+
+        val safeId = JSONObject.quote(normalized)
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldApplyVideoQuality) { window.__tubeShieldApplyVideoQuality($safeId); }",
+            null
+        )
+        val label = displayLabel ?: ShortsQualityHelper.labelFor(normalized)
+        Toast.makeText(this, getString(R.string.video_quality_applied, label), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun applyAndSaveShortsQuality(qualityId: String, displayLabel: String? = null) {
+        val normalized = ShortsQualityHelper.normalizeId(qualityId)
+        val updated = currentSettings.copy(preferredShortsQuality = normalized)
+        currentSettings = updated
+        prefsManager.saveSettings(updated)
+        updateShortsQualityPill(isShortsPage)
+
+        val safeId = JSONObject.quote(normalized)
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldApplyShortsQuality) { window.__tubeShieldApplyShortsQuality($safeId); }",
+            null
+        )
+        val label = displayLabel ?: ShortsQualityHelper.labelFor(normalized)
+        Toast.makeText(this, getString(R.string.shorts_quality_applied, label), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun applyAndSavePlaybackSpeed(speed: Float) {
+        val normalized = ShortsQualityHelper.normalizeSpeed(speed)
+        val updated = currentSettings.copy(defaultPlaybackSpeed = normalized)
+        currentSettings = updated
+        prefsManager.saveSettings(updated)
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetPlaybackSpeed) { window.__tubeShieldSetPlaybackSpeed($normalized); }",
+            null
+        )
+        Toast.makeText(
+            this,
+            getString(R.string.playback_speed_applied, ShortsQualityHelper.formatSpeedLabel(normalized)),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun updateDownloadButtonTint() {
+        val ctx = themedContext()
+        val colorRes = if (currentVideoId.isNotBlank()) R.color.shield_active else R.color.text_secondary
+        binding.btnDownload.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, colorRes))
+        binding.btnDownload.alpha = if (currentVideoId.isNotBlank()) 1f else 0.7f
+    }
+
+    private fun onDownloadButtonClicked() {
+        binding.webView.evaluateJavascript(
+            "window.__tubeShieldGetDownloadInfo ? window.__tubeShieldGetDownloadInfo() : ''",
+            { rawResult ->
+                val jsonText = decodeJsStringResult(rawResult)
+                if (jsonText.isBlank()) {
+                    Toast.makeText(this, R.string.download_open_video_first, Toast.LENGTH_SHORT).show()
+                    return@evaluateJavascript
+                }
+
+                val info = try {
+                    JSONObject(jsonText)
+                } catch (_: Exception) {
+                    null
+                }
+                if (info == null) {
+                    Toast.makeText(this, R.string.download_open_video_first, Toast.LENGTH_SHORT).show()
+                    return@evaluateJavascript
+                }
+
+                val videoId = info.optString("videoId", "").trim()
+                val title = info.optString("title", currentVideoTitle).trim().ifBlank { "YouTube Video" }
+                val pageUrl = info.optString("pageUrl", binding.webView.url ?: HOME_URL)
+                val formatsJson = info.optJSONArray("formats")?.toString()
+                val webFormats = VideoDownloadHelper.parseFormatsJson(formatsJson, videoId)
+
+                if (videoId.isBlank() && webFormats.isEmpty()) {
+                    Toast.makeText(this, R.string.download_open_video_first, Toast.LENGTH_SHORT).show()
+                    return@evaluateJavascript
+                }
+
+                if (videoId.isBlank()) {
+                    showQualityPickerDialog(title, webFormats, pageUrl)
+                    return@evaluateJavascript
+                }
+
+                binding.btnDownload.isEnabled = false
+                Toast.makeText(this, "Finding download options…", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val innertubeFormats = InnertubeClientResolver.fetchProgressiveFormats(
+                        videoId = videoId,
+                        stopOnFirstSuccess = true
+                    )
+                    binding.btnDownload.isEnabled = true
+                    if (isFinishing || isDestroyed) return@launch
+
+                    val chosen = if (innertubeFormats.isNotEmpty()) {
+                        innertubeFormats
+                    } else {
+                        webFormats
+                    }
+
+                    if (chosen.isEmpty()) {
+                        showDownloadUnavailableDialog(title, pageUrl)
+                    } else {
+                        showQualityPickerDialog(title, chosen, pageUrl)
+                    }
+                }
+            }
+        )
+    }
+
+    private fun showQualityPickerDialog(
+        title: String,
+        formats: List<VideoFormatOption>,
+        pageUrl: String
+    ) {
+        val labels = formats.map { it.displayLabel }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.download_video)
+            .setItems(labels) { _, which ->
+                val selected = formats.getOrNull(which) ?: return@setItems
+                requestStorageAndDownload(selected, title)
+            }
+            .setNeutralButton(R.string.download_share_link) { _, _ ->
+                shareVideoLink(title, pageUrl)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showDownloadUnavailableDialog(title: String, pageUrl: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.download_unavailable_title)
+            .setMessage(R.string.download_unavailable_message)
+            .setPositiveButton(R.string.download_share_link) { _, _ ->
+                shareVideoLink(title, pageUrl)
+            }
+            .setNeutralButton(R.string.download_copy_link) { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("YouTube Link", pageUrl))
+                Toast.makeText(this, R.string.download_link_copied, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun shareVideoLink(title: String, pageUrl: String) {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, pageUrl)
+        }
+        try {
+            startActivity(Intent.createChooser(shareIntent, title))
+        } catch (_: Exception) {}
+    }
+
+    private fun requestStorageAndDownload(format: VideoFormatOption, title: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                pendingDownload = PendingDownload(format, title)
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                return
+            }
+        }
+        requestNotificationPermissionIfNeeded()
+        executeGalleryDownload(format, title)
+    }
+
+    private fun executeGalleryDownload(format: VideoFormatOption, title: String) {
+        Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show()
+        val ua = binding.webView.settings.userAgentString ?: "Mozilla/5.0"
+        lifecycleScope.launch {
+            when (val result = GalleryDownloader.downloadToGallery(this@MainActivity, format, title, ua)) {
+                is DownloadResult.Success -> {
+                    Toast.makeText(this@MainActivity, R.string.download_saved, Toast.LENGTH_LONG).show()
+                }
+                is DownloadResult.Failure -> {
+                    Toast.makeText(
+                        this@MainActivity,
+                        result.message.ifBlank { getString(R.string.download_failed) },
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun decodeJsStringResult(raw: String?): String {
+        if (raw.isNullOrBlank() || raw == "null") return ""
+        return try {
+            // evaluateJavascript wraps returned strings in JSON quotes
+            org.json.JSONTokener(raw).nextValue() as? String ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        val wv = binding.webView
+        wv.setBackgroundColor(ContextCompat.getColor(this, R.color.bg_primary))
+        wv.overScrollMode = View.OVER_SCROLL_NEVER
+        wv.isNestedScrollingEnabled = true
+
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(wv, true)
+        }
+
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            allowFileAccess = false
+            allowContentAccess = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            cacheMode = WebSettings.LOAD_DEFAULT
+            // Standard mobile Chrome user-agent without "wv" marker for full YouTube features
+            userAgentString = buildCleanMobileUserAgent(userAgentString)
+        }
+
+        // Keep renderer process alive/unthrottled for background audio playback
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            } catch (_: Exception) {}
+        }
+
+        // Prevent Android OS dark mode from force-darkening YouTube when TubeShield is in Light Mode
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                wv.isForceDarkAllowed = false
+            } catch (_: Exception) {}
+        }
+
+        // Match WebView algorithmic darkening / legacy force-dark to TubeShield's Light/Dark setting
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            try {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, currentSettings.darkModeEnabled)
+            } catch (_: Exception) {}
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)
+        ) {
+            try {
+                @Suppress("DEPRECATION")
+                WebSettingsCompat.setForceDark(
+                    wv.settings,
+                    if (currentSettings.darkModeEnabled) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+                )
+            } catch (_: Exception) {}
+        }
+
+        // Inject Page Visibility API spoof + matchMedia theme override synchronously before YouTube loads
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                val initFlags =
+                    "window.__tubeShieldBgEnabled = ${currentSettings.backgroundAudioEnabled};\n" +
+                        "window.__tubeShieldDarkMode = ${currentSettings.darkModeEnabled};\n"
+                WebViewCompat.addDocumentStartJavaScript(
+                    wv,
+                    initFlags + bgDocStartScriptText,
+                    setOf("https://m.youtube.com", "https://www.youtube.com", "https://youtube.com", "https://*.youtube.com")
+                )
+            } catch (_: Exception) {}
+        }
+
+        wv.addJavascriptInterface(AdBlockBridge(this), JS_BRIDGE_NAME)
+
+        wv.webViewClient = object : WebViewClient() {
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val settings = currentSettings
+                if (settings.masterEnabled && settings.blockAdRequestsAndBanners) {
+                    val url = request?.url?.toString()
+                    val decision = AdBlockEngine.evaluateUrl(url)
+                    if (decision.blocked) {
+                        prefsManager.recordNetworkBlock(decision.reason)
+                        scheduleBadgeUpdate()
+                        return AdBlockEngine.createEmptyResponse(decision.isJsonResponse)
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase() ?: ""
+                if (scheme != "http" && scheme != "https") {
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+
+                val host = uri.host?.lowercase() ?: ""
+                val stayInApp = AdBlockEngine.isYouTubeHost(host) ||
+                    host == "youtu.be" ||
+                    host == "accounts.google.com" ||
+                    host == "accounts.youtube.com" ||
+                    host == "myaccount.google.com" ||
+                    host.endsWith(".googleusercontent.com") ||
+                    host.endsWith(".gstatic.com") ||
+                    host == "consent.youtube.com" ||
+                    host == "consent.google.com"
+
+                return if (stayInApp) {
+                    false
+                } else {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: Exception) {}
+                    true
+                }
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                binding.progressBar.visibility = View.VISIBLE
+                updateNavButtons()
+                if (AdBlockEngine.isYouTubeOrRelatedUrl(url)) {
+                    injectAdBlockEngine(view)
+                }
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                if (AdBlockEngine.isYouTubeOrRelatedUrl(url)) {
+                    ensureAdBlockEngineInjected(view)
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                MotionHelper.animateProgress(binding.progressBar, 100, currentSettings.animationsEnabled)
+                updateNavButtons()
+                if (AdBlockEngine.isYouTubeOrRelatedUrl(url)) {
+                    ensureAdBlockEngineInjected(view)
+                }
+            }
+        }
+
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                MotionHelper.animateProgress(binding.progressBar, newProgress, currentSettings.animationsEnabled)
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) return
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+
+                binding.mainContent.visibility = View.GONE
+                binding.btnShortsQuality.visibility = View.GONE
+                window.decorView.setBackgroundColor(Color.BLACK)
+                binding.rootContainer.setBackgroundColor(Color.BLACK)
+                binding.fullscreenContainer.apply {
+                    visibility = View.VISIBLE
+                    // Insert at index 0 so tvZoomPill stays floating above the video surface
+                    addView(
+                        view,
+                        0,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    nativeFallbackView = view
+                    // Always scale the native fullscreen view directly on the GPU so SurfaceView/hardware
+                    // video overlays zoom reliably with zero WebView IPC lag or unscaled black bars.
+                    useNativeFallback = true
+                    resetZoom(animated = false)
+                }
+                binding.tvZoomPill.bringToFront()
+                enterFullscreenSystemUi()
+                ViewCompat.requestApplyInsets(binding.rootContainer)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                fetchFullscreenVideoAspect()
+                // Clear any prior DOM transform so we never double-scale
+                binding.webView.evaluateJavascript(
+                    "if (window.__tubeShieldSetVideoZoom) { window.__tubeShieldSetVideoZoom(1.0, 0, 0); }",
+                    null
+                )
+                showZoomPill("Pinch to zoom · Fit", 2400L)
+            }
+
+            override fun onHideCustomView() {
+                exitFullscreenVideo()
+            }
+        }
+    }
+
+    private fun setupFullscreenZoom() {
+        binding.fullscreenContainer.onZoomChanged = { scale, _, _, fillScale, showBadge ->
+            if (showBadge) {
+                showZoomPill(ZoomMath.formatZoomLabel(scale, fillScale), 2400L)
+            }
+        }
+
+        binding.tvZoomPill.setOnClickListener {
+            binding.fullscreenContainer.toggleFitFill()
+        }
+    }
+
+    private fun fetchFullscreenVideoAspect() {
+        binding.webView.evaluateJavascript(
+            "window.__tubeShieldGetVideoAspect ? window.__tubeShieldGetVideoAspect() : ''"
+        ) { raw ->
+            val aspect = decodeJsStringResult(raw).toFloatOrNull()
+            if (aspect != null && aspect > 0.2f && aspect < 5.0f) {
+                binding.fullscreenContainer.videoAspectRatio = aspect
+            }
+        }
+    }
+
+    private fun showZoomPill(label: String, hideDelayMs: Long = 1700L) {
+        mainHandler.removeCallbacks(hideZoomPillRunnable)
+        binding.tvZoomPill.animate().cancel()
+        binding.tvZoomPill.text = label
+        binding.tvZoomPill.alpha = 1f
+        binding.tvZoomPill.visibility = View.VISIBLE
+        binding.tvZoomPill.bringToFront()
+        mainHandler.postDelayed(hideZoomPillRunnable, hideDelayMs)
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    customView != null -> exitFullscreenVideo()
+                    binding.webView.canGoBack() -> binding.webView.goBack()
+                    else -> finish()
+                }
+            }
+        })
+    }
+
+    private fun setupEdgeToEdgeInsets() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                window.isNavigationBarContrastEnforced = false
+            } catch (_: Exception) {}
+        }
+
+        baseTopBarHeightPx = binding.topBar.layoutParams.height.takeIf { it > 0 } ?: dpToPx(48)
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+
+            val desiredTopBarHeight = baseTopBarHeightPx + bars.top
+            if (binding.topBar.paddingTop != bars.top ||
+                binding.topBar.layoutParams.height != desiredTopBarHeight
+            ) {
+                binding.topBar.updatePadding(top = bars.top)
+                binding.topBar.updateLayoutParams<ViewGroup.LayoutParams> {
+                    height = desiredTopBarHeight
+                }
+            }
+
+            val bottomPad = maxOf(bars.bottom, ime.bottom)
+            if (binding.mainContent.paddingLeft != bars.left ||
+                binding.mainContent.paddingRight != bars.right ||
+                binding.mainContent.paddingBottom != bottomPad
+            ) {
+                binding.mainContent.updatePadding(
+                    left = bars.left,
+                    top = 0,
+                    right = bars.right,
+                    bottom = bottomPad
+                )
+            }
+
+            val shortsTop = bars.top + dpToPx(60)
+            val shortsEnd = bars.right + dpToPx(12)
+            val shortsLp = binding.btnShortsQuality.layoutParams as? ViewGroup.MarginLayoutParams
+            if (shortsLp != null && (shortsLp.topMargin != shortsTop || shortsLp.marginEnd != shortsEnd)) {
+                shortsLp.topMargin = shortsTop
+                shortsLp.marginEnd = shortsEnd
+                binding.btnShortsQuality.layoutParams = shortsLp
+            }
+
+            val zoomTop = maxOf(dpToPx(20), cutout.top + dpToPx(8))
+            val zoomLp = binding.tvZoomPill.layoutParams as? ViewGroup.MarginLayoutParams
+            if (zoomLp != null && zoomLp.topMargin != zoomTop) {
+                zoomLp.topMargin = zoomTop
+                binding.tvZoomPill.layoutParams = zoomLp
+            }
+
+            insets
+        }
+
+        // Prevent Chromium WebView from caching stale landscape displayCutout insets
+        // (which otherwise leave a white left strip after exiting fullscreen video).
+        ViewCompat.setOnApplyWindowInsetsListener(binding.webView) { _, _ ->
+            WindowInsetsCompat.CONSUMED
+        }
+
+        ViewCompat.requestApplyInsets(binding.rootContainer)
+    }
+
+    private fun resetWebViewportAfterFullscreen() {
+        binding.webView.setPadding(0, 0, 0, 0)
+        binding.webView.translationX = 0f
+        if (binding.webView.scrollX != 0) {
+            binding.webView.scrollX = 0
+        }
+        binding.webView.requestLayout()
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetVideoZoom) { window.__tubeShieldSetVideoZoom(1.0, 0, 0); } " +
+                "if (window.__tubeShieldResetViewport) { window.__tubeShieldResetViewport(); }",
+            null
+        )
+    }
+
+    private fun dpToPx(dp: Int): Int {
+        return (dp * resources.displayMetrics.density).toInt()
+    }
+
+    private fun exitFullscreenVideo() {
+        val view = customView ?: return
+        mainHandler.removeCallbacks(hideZoomPillRunnable)
+        mainHandler.removeCallbacks(viewportResetRunnable)
+        binding.tvZoomPill.visibility = View.GONE
+        binding.fullscreenContainer.resetZoom(animated = false)
+        binding.fullscreenContainer.nativeFallbackView = null
+        binding.fullscreenContainer.removeView(view)
+        binding.fullscreenContainer.visibility = View.GONE
+        customView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+
+        val bgPrimary = ContextCompat.getColor(themedContext(), R.color.bg_primary)
+        window.decorView.setBackgroundColor(bgPrimary)
+        LiquidGlassHelper.applyToMainChrome(
+            ctx = themedContext(),
+            binding = binding,
+            liquidGlass = currentSettings.liquidGlassEnabled,
+            isDark = currentSettings.darkModeEnabled,
+            masterEnabled = currentSettings.masterEnabled,
+            inFullscreen = false
+        )
+        binding.mainContent.visibility = View.VISIBLE
+        updateShortsQualityPill(isShortsPage)
+        exitFullscreenSystemUi()
+        resetWebViewportAfterFullscreen()
+        ViewCompat.requestApplyInsets(binding.rootContainer)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        // Re-apply insets and reflow viewport after orientation transition settles
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed && customView == null) {
+                ViewCompat.requestApplyInsets(binding.rootContainer)
+                resetWebViewportAfterFullscreen()
+            }
+        }, 180L)
+        mainHandler.postDelayed(viewportResetRunnable, 420L)
+    }
+
+    private fun enterFullscreenSystemUi() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowInsetsControllerCompat(window, binding.rootContainer).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun exitFullscreenSystemUi() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowInsetsControllerCompat(window, binding.rootContainer).apply {
+            show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun buildConfigJson(includeCss: Boolean): String {
+        val s = currentSettings
+        return JSONObject().apply {
+            put("masterEnabled", s.masterEnabled)
+            put("blockBanners", s.blockAdRequestsAndBanners)
+            put("autoSkipAds", s.autoSkipVideoAds)
+            put("deepJsonStrip", s.deepJsonAdStripping)
+            put("sponsorBlockEnabled", s.sponsorBlockEnabled)
+            put("backgroundAudio", s.backgroundAudioEnabled)
+            put("hideShorts", s.hideShorts)
+            put("darkMode", s.darkModeEnabled)
+            put("liquidGlass", s.liquidGlassEnabled)
+            put("preferredVideoQuality", s.preferredVideoQuality)
+            put("preferredShortsQuality", s.preferredShortsQuality)
+            put("defaultPlaybackSpeed", s.defaultPlaybackSpeed.toDouble())
+            put("loopVideo", s.loopVideoEnabled)
+            put("animationsEnabled", s.animationsEnabled)
+            if (includeCss) {
+                put("cssText", adBlockCssText)
+                put("shortsCssText", hideShortsCssText)
+                put("liquidGlassLightCss", liquidGlassLightCssText)
+                put("liquidGlassDarkCss", liquidGlassDarkCssText)
+                put("motionCssText", motionCssText)
+            }
+        }.toString()
+    }
+
+    private fun themedContext(): Context {
+        val cfg = Configuration(resources.configuration)
+        val nightBit = if (currentSettings.darkModeEnabled) {
+            Configuration.UI_MODE_NIGHT_YES
+        } else {
+            Configuration.UI_MODE_NIGHT_NO
+        }
+        cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightBit
+        return createConfigurationContext(cfg)
+    }
+
+    private fun applyAppTheme(isDark: Boolean) {
+        AppCompatDelegate.setDefaultNightMode(
+            if (isDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+
+        val ctx = themedContext()
+        val bgPrimary = ContextCompat.getColor(ctx, R.color.bg_primary)
+        val textPrimary = ContextCompat.getColor(ctx, R.color.text_primary)
+        val textSecondary = ContextCompat.getColor(ctx, R.color.text_secondary)
+        val shieldActive = ContextCompat.getColor(ctx, R.color.shield_active)
+        val badgeText = ContextCompat.getColor(ctx, R.color.counter_badge_text)
+
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
+
+        val rootColor = if (customView != null) Color.BLACK else bgPrimary
+        window.decorView.setBackgroundColor(rootColor)
+        LiquidGlassHelper.applyToMainChrome(
+            ctx = ctx,
+            binding = binding,
+            liquidGlass = currentSettings.liquidGlassEnabled,
+            isDark = isDark,
+            masterEnabled = currentSettings.masterEnabled,
+            inFullscreen = customView != null
+        )
+        binding.progressBar.progressTintList = ColorStateList.valueOf(shieldActive)
+        binding.tvShieldTitle.setTextColor(textPrimary)
+        binding.tvBlockedBadge.setTextColor(badgeText)
+        binding.webView.setBackgroundColor(bgPrimary)
+
+        val navTint = ColorStateList.valueOf(textSecondary)
+        binding.btnBack.imageTintList = navTint
+        binding.btnForward.imageTintList = navTint
+        binding.btnReload.imageTintList = navTint
+        binding.btnHome.imageTintList = navTint
+
+        updateShieldBadgeUi()
+        updateDownloadButtonTint()
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            try {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(binding.webView.settings, isDark)
+            } catch (_: Exception) {}
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)
+        ) {
+            try {
+                @Suppress("DEPRECATION")
+                WebSettingsCompat.setForceDark(
+                    binding.webView.settings,
+                    if (isDark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+                )
+            } catch (_: Exception) {}
+        }
+
+        syncYouTubePrefThemeCookie(isDark)
+        binding.webView.evaluateJavascript(
+            "if (window.__tubeShieldSetTheme) { window.__tubeShieldSetTheme($isDark); }",
+            null
+        )
+    }
+
+    private fun enableHighRefreshRate() {
+        try {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+
+            if (window.attributes.preferredDisplayModeId != bestMode.modeId) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = bestMode.modeId
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun syncYouTubePrefThemeCookie(isDark: Boolean) {
+        try {
+            val cm = CookieManager.getInstance()
+            val desiredF6 = if (isDark) "400" else "80000"
+            val domains = listOf("https://m.youtube.com", "https://www.youtube.com")
+
+            // Fast-path: skip clearing/rewriting/flushing cookies if already synced cleanly
+            val mobileCookies = cm.getCookie("https://m.youtube.com").orEmpty()
+            val mobilePrefPairs = mobileCookies
+                .split(';')
+                .map { it.trim() }
+                .filter { it.startsWith("PREF=") }
+            if (mobilePrefPairs.size == 1 &&
+                mobilePrefPairs[0].removePrefix("PREF=")
+                    .split('&')
+                    .any { it == "f6=$desiredF6" }
+            ) {
+                return
+            }
+
+            // Read existing PREF params before clearing potential duplicate host-only cookies
+            val prefParams = LinkedHashMap<String, String>()
+            for (domain in domains) {
+                val existingCookies = cm.getCookie(domain).orEmpty()
+                val prefPair = existingCookies
+                    .split(';')
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("PREF=") }
+                if (prefPair != null) {
+                    val rawVal = prefPair.removePrefix("PREF=")
+                    for (part in rawVal.split('&')) {
+                        val eq = part.indexOf('=')
+                        if (eq > 0 && part.substring(0, eq) != "f6") {
+                            prefParams[part.substring(0, eq)] = part.substring(eq + 1)
+                        }
+                    }
+                    break
+                }
+            }
+            // Clear any stale host-only PREF cookie so Chromium doesn't send two conflicting PREF values
+            for (domain in domains) {
+                cm.setCookie(domain, "PREF=; Max-Age=0; Path=/")
+                cm.setCookie(domain, "PREF=; Max-Age=0; Domain=.youtube.com; Path=/")
+            }
+
+            // f6=400 => Dark theme SSR CSS, f6=80000 => Light theme SSR CSS (verified against m.youtube.com)
+            prefParams["f6"] = desiredF6
+            val newPrefValue = prefParams.entries.joinToString("&") { "${it.key}=${it.value}" }
+            cm.setCookie(
+                "https://m.youtube.com",
+                "PREF=$newPrefValue; Domain=.youtube.com; Path=/; Max-Age=31536000; Secure"
+            )
+            cm.flush()
+        } catch (_: Exception) {}
+    }
+
+    private fun injectAdBlockEngine(webView: WebView?) {
+        val wv = webView ?: return
+        val initJs = "window.__TUBESHIELD_INIT__ = ${buildConfigJson(includeCss = true)};\n$adBlockScriptText"
+        wv.evaluateJavascript(initJs, null)
+    }
+
+    private fun ensureAdBlockEngineInjected(webView: WebView?) {
+        val wv = webView ?: return
+        wv.evaluateJavascript("!!window.__tubeShieldBooted") { result ->
+            if (result != "true") {
+                injectAdBlockEngine(wv)
+            }
+        }
+    }
+
+    private fun pushConfigToWebView() {
+        val configJson = buildConfigJson(includeCss = false)
+        val js = "if (window.__tubeShieldUpdateConfig) { window.__tubeShieldUpdateConfig($configJson); }"
+        binding.webView.evaluateJavascript(js, null)
+    }
+
+    private fun fetchAndPushSponsorSegments(videoId: String) {
+        sponsorFetchJob?.cancel()
+        val settings = currentSettings
+        if (videoId.isBlank() ||
+            !settings.masterEnabled ||
+            !settings.sponsorBlockEnabled ||
+            settings.sponsorCategories.isEmpty()
+        ) {
+            pushSegmentsToWebView(videoId, "[]")
+            return
+        }
+
+        sponsorFetchJob = lifecycleScope.launch {
+            val segments = sponsorBlockClient.fetchSegments(videoId, settings.sponsorCategories)
+            if (videoId == currentVideoId) {
+                pushSegmentsToWebView(videoId, SponsorBlockClient.segmentsToJson(segments))
+            }
+        }
+    }
+
+    private fun pushSegmentsToWebView(videoId: String, segmentsJson: String) {
+        val safeVideoId = JSONObject.quote(videoId)
+        val safeJson = JSONObject.quote(segmentsJson)
+        val js = "if (window.__tubeShieldSetSegments) { window.__tubeShieldSetSegments($safeVideoId, $safeJson); }"
+        binding.webView.evaluateJavascript(js, null)
+    }
+
+    private fun updateNavButtons() {
+        val canBack = binding.webView.canGoBack()
+        val canForward = binding.webView.canGoForward()
+        binding.btnBack.isEnabled = canBack
+        binding.btnBack.alpha = if (canBack) 1f else 0.35f
+        binding.btnForward.isEnabled = canForward
+        binding.btnForward.alpha = if (canForward) 1f else 0.35f
+    }
+
+    private fun scheduleBadgeUpdate() {
+        if (!badgeUpdatePending.compareAndSet(false, true)) return
+        mainHandler.postDelayed({
+            badgeUpdatePending.set(false)
+            if (!isFinishing && !isDestroyed) {
+                updateShieldBadgeUi()
+                val sheet = supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
+                sheet?.refreshContent()
+            }
+        }, 180L)
+    }
+
+    private fun updateShieldBadgeUi() {
+        val ctx = themedContext()
+        val enabled = currentSettings.masterEnabled
+        val session = prefsManager.getSessionStats()
+        val totalBlocked = session.totalAdsBlocked + session.sponsorsSkipped
+
+        if (currentSettings.liquidGlassEnabled) {
+            binding.btnShieldDashboard.setBackgroundResource(
+                if (currentSettings.darkModeEnabled) R.drawable.bg_glass_pill_dark else R.drawable.bg_glass_pill_light
+            )
+        } else {
+            val pillDrawable = ContextCompat.getDrawable(
+                ctx,
+                if (enabled) R.drawable.bg_shield_pill_active else R.drawable.bg_shield_pill_paused
+            )
+            binding.btnShieldDashboard.background = pillDrawable
+        }
+        val tintColor = ContextCompat.getColor(
+            ctx,
+            if (enabled) R.color.shield_active else R.color.shield_paused
+        )
+        binding.ivShieldIcon.imageTintList = ColorStateList.valueOf(tintColor)
+        binding.tvBlockedBadge.backgroundTintList = ColorStateList.valueOf(tintColor)
+        binding.tvBlockedBadge.setTextColor(ContextCompat.getColor(ctx, R.color.counter_badge_text))
+        binding.tvBlockedBadge.text = if (enabled) {
+            Formatters.formatCount(totalBlocked)
+        } else {
+            "OFF"
+        }
+        if (enabled && lastBadgeCountShown >= 0L && totalBlocked > lastBadgeCountShown) {
+            MotionHelper.popBadge(binding.tvBlockedBadge, currentSettings.animationsEnabled)
+        }
+        lastBadgeCountShown = totalBlocked
+    }
+
+    private fun openDashboard() {
+        val existing = supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG)
+        if (existing != null) return
+
+        val sheet = DashboardBottomSheet().apply {
+            attach(prefsManager, this@MainActivity)
+        }
+        sheet.show(supportFragmentManager, DashboardBottomSheet.TAG)
+    }
+
+    // ---- AdBlockBridgeListener callbacks (called on WebView background thread) ----
+
+    override fun onBannersHidden(count: Int, sampleLabel: String) {
+        prefsManager.recordBannersHidden(count, sampleLabel)
+        scheduleBadgeUpdate()
+    }
+
+    override fun onVideoAdSkipped(secondsSaved: Double, label: String) {
+        prefsManager.recordVideoAdSkipped(secondsSaved, label)
+        scheduleBadgeUpdate()
+    }
+
+    override fun onSponsorSkipped(category: String, secondsSaved: Double) {
+        prefsManager.recordSponsorSkipped(category, secondsSaved)
+        scheduleBadgeUpdate()
+    }
+
+    override fun onVideoIdChanged(videoId: String) {
+        runOnUiThread {
+            if (videoId != currentVideoId) {
+                currentVideoId = videoId
+                updateDownloadButtonTint()
+                fetchAndPushSponsorSegments(videoId)
+            }
+        }
+    }
+
+    override fun onPlaybackStateChanged(isPlaying: Boolean, title: String) {
+        isVideoPlaying = isPlaying
+        if (title.isNotBlank()) {
+            currentVideoTitle = title
+        }
+        runOnUiThread {
+            updateWebViewKeepAlive()
+            if (isInBackground && bgSessionActive && currentSettings.backgroundAudioEnabled) {
+                BackgroundAudioService.update(this, currentVideoTitle, isPlaying)
+            }
+        }
+    }
+
+    override fun onShortsModeChanged(isShorts: Boolean) {
+        runOnUiThread {
+            updateShortsQualityPill(isShorts)
+        }
+    }
+
+    override fun onOpenQualityPicker(isShorts: Boolean) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                openQualityPicker(isShorts)
+            }
+        }
+    }
+
+    // ---- DashboardBottomSheet.Callback ----
+
+    override fun onVideoQualitySelected(qualityId: String) {
+        applyAndSaveVideoQuality(qualityId)
+    }
+
+    override fun onShortsQualitySelected(qualityId: String) {
+        applyAndSaveShortsQuality(qualityId)
+    }
+
+    override fun onPlaybackSpeedSelected(speed: Float) {
+        applyAndSavePlaybackSpeed(speed)
+    }
+
+    override fun onSettingsUpdated(settings: AppSettings) {
+        val prevSponsorKey = "${currentSettings.sponsorBlockEnabled}|${currentSettings.sponsorCategories}"
+        val turnedOnBgAudio = !currentSettings.backgroundAudioEnabled && settings.backgroundAudioEnabled
+        val themeChanged = currentSettings.darkModeEnabled != settings.darkModeEnabled
+        val glassChanged = currentSettings.liquidGlassEnabled != settings.liquidGlassEnabled
+        currentSettings = settings
+
+        if (themeChanged) {
+            applyAppTheme(settings.darkModeEnabled)
+            // Reload YouTube so the server sends the matching native Light/Dark stylesheet immediately.
+            binding.webView.reload()
+            // Re-inflate the open bottom sheet so every Material 3 control picks up the new theme immediately.
+            val sheet = supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
+            if (sheet != null) {
+                sheet.dismissAllowingStateLoss()
+                mainHandler.postDelayed({
+                    if (!isFinishing && !isDestroyed) openDashboard()
+                }, 120L)
+            }
+        } else if (glassChanged) {
+            LiquidGlassHelper.applyToMainChrome(
+                ctx = themedContext(),
+                binding = binding,
+                liquidGlass = settings.liquidGlassEnabled,
+                isDark = settings.darkModeEnabled,
+                masterEnabled = settings.masterEnabled,
+                inFullscreen = customView != null
+            )
+            updateShieldBadgeUi()
+        } else {
+            updateShieldBadgeUi()
+        }
+
+        updateShortsQualityPill(isShortsPage)
+        updateWebViewKeepAlive()
+        pushConfigToWebView()
+
+        if (turnedOnBgAudio) {
+            requestNotificationPermissionIfNeeded()
+        }
+
+        val newSponsorKey = "${settings.sponsorBlockEnabled}|${settings.sponsorCategories}"
+        if (prevSponsorKey != newSponsorKey && currentVideoId.isNotBlank()) {
+            fetchAndPushSponsorSegments(currentVideoId)
+        }
+    }
+
+    private fun canPostNotifications(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !canPostNotifications()) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onStatsReset() {
+        updateShieldBadgeUi()
+    }
+
+    override fun onReloadRequested() {
+        binding.webView.reload()
+    }
+
+    override fun onClearCacheRequested() {
+        sponsorBlockClient.clearCache()
+        binding.webView.clearCache(true)
+        binding.webView.reload()
+        Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onCheckUpdatesRequested() {
+        checkForAppUpdates(manual = true)
+    }
+
+    private fun maybeCheckForUpdatesOnLaunch() {
+        val lastCheck = prefsManager.getLastUpdateCheckMs()
+        val sixHoursMs = 6L * 60L * 60L * 1000L
+        if (System.currentTimeMillis() - lastCheck < sixHoursMs) return
+        checkForAppUpdates(manual = false)
+    }
+
+    private fun checkForAppUpdates(manual: Boolean) {
+        if (manual) {
+            Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
+        }
+        prefsManager.setLastUpdateCheckMs(System.currentTimeMillis())
+        lifecycleScope.launch {
+            val result = com.tubeshield.app.update.AppUpdater.checkForUpdates(this@MainActivity)
+            if (isFinishing || isDestroyed) return@launch
+            val currentVersion = com.tubeshield.app.update.AppUpdater.getCurrentVersionName(this@MainActivity)
+            when (result) {
+                is com.tubeshield.app.update.UpdateCheckResult.Available -> {
+                    showUpdateAvailableDialog(result.info)
+                }
+                is com.tubeshield.app.update.UpdateCheckResult.UpToDate -> {
+                    if (manual) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.update_up_to_date, currentVersion),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                is com.tubeshield.app.update.UpdateCheckResult.NoReleasePublished -> {
+                    if (manual) {
+                        Toast.makeText(this@MainActivity, R.string.update_no_release, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is com.tubeshield.app.update.UpdateCheckResult.Error -> {
+                    if (manual) {
+                        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showUpdateAvailableDialog(info: com.tubeshield.app.update.UpdateInfo) {
+        val sizeText = if (info.apkSizeBytes > 0L) {
+            " (${VideoDownloadHelper.formatBytes(info.apkSizeBytes)})"
+        } else {
+            ""
+        }
+        val msg = "${info.releaseNotes}\n\nSize: ${if (sizeText.isNotBlank()) sizeText.trim(' ', '(', ')') else "APK"}"
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.update_available_title, info.versionName))
+            .setMessage(msg)
+            .setPositiveButton(R.string.update_now) { _, _ ->
+                if (!com.tubeshield.app.update.AppUpdater.canInstallPackages(this)) {
+                    Toast.makeText(this, R.string.update_install_permission, Toast.LENGTH_LONG).show()
+                    com.tubeshield.app.update.AppUpdater.openInstallPermissionSettings(this)
+                } else {
+                    startUpdateDownload(info)
+                }
+            }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
+    }
+
+    private fun startUpdateDownload(info: com.tubeshield.app.update.UpdateInfo) {
+        val pad = dpToPx(20)
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, dpToPx(14), pad, dpToPx(8))
+        }
+        val statusTv = android.widget.TextView(this).apply {
+            setText(R.string.update_downloading)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(themedContext(), R.color.text_secondary))
+        }
+        val progressBar = android.widget.ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            progress = 0
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpToPx(10) }
+        }
+        container.addView(statusTv)
+        container.addView(progressBar)
+
+        var downloadJob: Job? = null
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.update_available_title, info.versionName))
+            .setView(container)
+            .setCancelable(false)
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                downloadJob?.cancel()
+            }
+            .create()
+        dialog.show()
+
+        downloadJob = lifecycleScope.launch {
+            val result = com.tubeshield.app.update.AppUpdater.downloadUpdateApk(
+                this@MainActivity,
+                info
+            ) { downloaded, total ->
+                if (total > 0L) {
+                    val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                    progressBar.isIndeterminate = false
+                    progressBar.progress = pct
+                    statusTv.text = "${VideoDownloadHelper.formatBytes(downloaded)} / ${VideoDownloadHelper.formatBytes(total)} ($pct%)"
+                } else {
+                    progressBar.isIndeterminate = true
+                    statusTv.text = VideoDownloadHelper.formatBytes(downloaded)
+                }
+            }
+            if (dialog.isShowing) dialog.dismiss()
+            if (isFinishing || isDestroyed) return@launch
+
+            when (result) {
+                is com.tubeshield.app.update.UpdateDownloadResult.Success -> {
+                    val launched = com.tubeshield.app.update.AppUpdater.launchApkInstaller(
+                        this@MainActivity,
+                        result.apkFile
+                    )
+                    if (!launched) {
+                        Toast.makeText(this@MainActivity, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is com.tubeshield.app.update.UpdateDownloadResult.Failure -> {
+                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    // ---- Helpers ----
+
+    private fun readRawResource(resId: Int): String {
+        return resources.openRawResource(resId).bufferedReader().use { it.readText() }
+    }
+
+    private fun buildCleanMobileUserAgent(defaultUa: String?): String {
+        if (defaultUa.isNullOrBlank()) return defaultUa ?: ""
+        return defaultUa.replace("; wv", "").replace("Version/4.0 ", "")
+    }
+
+    private fun extractSupportedIntentUrl(intent: Intent?): String? {
+        val data: Uri = intent?.data ?: return null
+        val url = data.toString()
+        return if (AdBlockEngine.isYouTubeOrRelatedUrl(url)) url else null
+    }
+
+    private fun isInPictureInPictureModeCompat(): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+    }
+
+    companion object {
+        private const val HOME_URL = "https://m.youtube.com"
+        private const val JS_BRIDGE_NAME = "TubeShieldBridge"
+    }
+}
