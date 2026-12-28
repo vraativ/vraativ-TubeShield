@@ -71,6 +71,7 @@ import com.tubeshield.app.player.NativeVolumeBooster
 import com.tubeshield.app.player.ShortsQualityHelper
 import com.tubeshield.app.service.BackgroundAudioService
 import com.tubeshield.app.sponsorblock.SponsorBlockClient
+import com.tubeshield.app.theme.ThemeEngine
 import com.tubeshield.app.ui.DashboardBottomSheet
 import com.tubeshield.app.ui.LiquidGlassHelper
 import com.tubeshield.app.ui.MotionHelper
@@ -395,16 +396,9 @@ class MainActivity :
             isDark -> R.drawable.bg_splash_studio_dark
             else -> R.drawable.bg_splash_studio_light
         }
-        val titleColor = when {
-            isGold -> LiquidGlassHelper.GOLD_HIGHLIGHT
-            isDark -> Color.parseColor("#FFFFFF")
-            else -> Color.parseColor("#0F172A")
-        }
-        val subtitleColor = when {
-            isGold -> Color.parseColor("#C9B57C")
-            isDark -> Color.parseColor("#94A3B8")
-            else -> Color.parseColor("#64748B")
-        }
+        val tokens = ThemeEngine.tokens(currentSettings)
+        val titleColor = tokens.textPrimary
+        val subtitleColor = tokens.textSecondary
 
         val overlay = binding.splashOverlay
         val content = binding.splashContent
@@ -997,7 +991,7 @@ class MainActivity :
             val checkedIndex = options.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
             val labels = options.map { it.label }.toTypedArray()
 
-            MaterialAlertDialogBuilder(this)
+            val builder = MaterialAlertDialogBuilder(this)
                 .setTitle(if (isShorts) R.string.shorts_quality_title else R.string.video_quality_title)
                 .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
                     val chosen = options[which]
@@ -1009,7 +1003,7 @@ class MainActivity :
                     dialog.dismiss()
                 }
                 .setNegativeButton(R.string.cancel, null)
-                .show()
+            ThemeEngine.showThemedDialog(builder, currentSettings)
         }
     }
 
@@ -1061,15 +1055,10 @@ class MainActivity :
     }
 
     private fun updateDownloadButtonTint() {
-        val ctx = themedContext()
-        val color = when {
-            currentSettings.goldenThemeEnabled && currentVideoId.isNotBlank() -> LiquidGlassHelper.GOLD_ACCENT
-            currentSettings.goldenThemeEnabled -> Color.parseColor("#E5C76B")
-            currentVideoId.isNotBlank() -> ContextCompat.getColor(ctx, R.color.shield_active)
-            else -> ContextCompat.getColor(ctx, R.color.text_secondary)
-        }
-        binding.btnDownload.imageTintList = ColorStateList.valueOf(color)
-        binding.btnDownload.alpha = if (currentVideoId.isNotBlank()) 1f else 0.7f
+        val tokens = ThemeEngine.tokens(currentSettings)
+        val color = if (currentVideoId.isNotBlank()) tokens.accent else tokens.textSecondary
+        ThemeEngine.animateIconTint(binding.btnDownload, color, currentSettings.animationsEnabled)
+        binding.btnDownload.alpha = if (currentVideoId.isNotBlank()) 1f else 0.72f
     }
 
     private fun onDownloadButtonClicked() {
@@ -1159,7 +1148,7 @@ class MainActivity :
         } else {
             getString(R.string.download_video)
         }
-        MaterialAlertDialogBuilder(this)
+        val pickerBuilder = MaterialAlertDialogBuilder(this)
             .setTitle(dialogTitle)
             .setItems(labels) { _, which ->
                 val selected = ordered.getOrNull(which) ?: return@setItems
@@ -1169,11 +1158,11 @@ class MainActivity :
                 shareVideoLink(title, pageUrl)
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+        ThemeEngine.showThemedDialog(pickerBuilder, currentSettings)
     }
 
     private fun showDownloadUnavailableDialog(title: String, pageUrl: String) {
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.download_unavailable_title)
             .setMessage(R.string.download_unavailable_message)
             .setPositiveButton(R.string.download_share_link) { _, _ ->
@@ -1185,7 +1174,7 @@ class MainActivity :
                 Toast.makeText(this, R.string.download_link_copied, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+        ThemeEngine.showThemedDialog(builder, currentSettings)
     }
 
     private fun shareVideoLink(title: String, pageUrl: String) {
@@ -1715,12 +1704,7 @@ class MainActivity :
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
 
-        val bgPrimary = if (currentSettings.goldenThemeEnabled) {
-            Color.parseColor("#0A0803")
-        } else {
-            ContextCompat.getColor(themedContext(), R.color.bg_primary)
-        }
-        window.decorView.setBackgroundColor(bgPrimary)
+        window.decorView.setBackgroundColor(ThemeEngine.tokens(currentSettings).background)
         LiquidGlassHelper.applyToMainChrome(
             ctx = themedContext(),
             binding = binding,
@@ -1811,30 +1795,26 @@ class MainActivity :
 
     private fun applyAppTheme(isDark: Boolean) {
         val isGold = currentSettings.goldenThemeEnabled
+        val tokens = ThemeEngine.tokens(darkModeEnabled = isDark, goldenThemeEnabled = isGold)
+        val animate = ThemeEngine.shouldAnimate(this, currentSettings)
+
         AppCompatDelegate.setDefaultNightMode(
             if (isDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         )
-
-        val ctx = themedContext()
-        val bgPrimary = if (isGold) Color.parseColor("#0A0803") else ContextCompat.getColor(ctx, R.color.bg_primary)
-        val textPrimary = if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(ctx, R.color.text_primary)
-        val textSecondary = if (isGold) Color.parseColor("#E5C76B") else ContextCompat.getColor(ctx, R.color.text_secondary)
-        val shieldActive = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
-        val badgeText = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else ContextCompat.getColor(ctx, R.color.counter_badge_text)
 
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isDark && !isGold
-            isAppearanceLightNavigationBars = !isDark && !isGold
+            isAppearanceLightStatusBars = tokens.mode.isLight
+            isAppearanceLightNavigationBars = tokens.mode.isLight
         }
 
-        val rootColor = if (customView != null) Color.BLACK else bgPrimary
+        val rootColor = if (customView != null) Color.BLACK else tokens.background
         window.decorView.setBackgroundColor(rootColor)
         LiquidGlassHelper.applyToMainChrome(
-            ctx = ctx,
+            ctx = themedContext(),
             binding = binding,
             liquidGlass = currentSettings.liquidGlassEnabled,
             isDark = isDark,
@@ -1843,18 +1823,21 @@ class MainActivity :
             goldTheme = isGold,
             showGoldenStars = shouldShowGoldenStars()
         )
-        binding.progressBar.progressTintList = ColorStateList.valueOf(shieldActive)
-        binding.tvShieldTitle.setTextColor(textPrimary)
-        binding.tvBlockedBadge.setTextColor(badgeText)
-        binding.webView.setBackgroundColor(bgPrimary)
+        binding.progressBar.progressTintList = ColorStateList.valueOf(tokens.accent)
+        ThemeEngine.animateTextColor(binding.tvShieldTitle, tokens.textPrimary, animate)
+        ThemeEngine.animateTextColor(binding.tvBlockedBadge, tokens.onAccent, animate)
+        ThemeEngine.animateBackgroundColor(binding.webView, tokens.background, animate)
 
-        val navTint = ColorStateList.valueOf(textSecondary)
-        binding.btnMic.imageTintList = navTint
-        binding.btnHistory.imageTintList = navTint
-        binding.btnBack.imageTintList = navTint
-        binding.btnForward.imageTintList = navTint
-        binding.btnReload.imageTintList = navTint
-        binding.btnHome.imageTintList = navTint
+        listOf(
+            binding.btnMic,
+            binding.btnHistory,
+            binding.btnBack,
+            binding.btnForward,
+            binding.btnReload,
+            binding.btnHome
+        ).forEach { btn ->
+            ThemeEngine.animateIconTint(btn, tokens.textSecondary, animate)
+        }
 
         updateShieldBadgeUi()
         updateDownloadButtonTint()
@@ -2037,37 +2020,18 @@ class MainActivity :
     private fun updateShieldBadgeUi() {
         val ctx = themedContext()
         val enabled = currentSettings.masterEnabled
-        val isGold = currentSettings.goldenThemeEnabled
+        val tokens = ThemeEngine.tokens(currentSettings)
         val session = prefsManager.getSessionStats()
         val totalBlocked = session.totalAdsBlocked + session.sponsorsSkipped
 
-        when {
-            isGold -> {
-                binding.btnShieldDashboard.setBackgroundResource(R.drawable.bg_gold_pill)
-            }
-            currentSettings.liquidGlassEnabled -> {
-                binding.btnShieldDashboard.setBackgroundResource(
-                    if (currentSettings.darkModeEnabled) R.drawable.bg_glass_pill_dark else R.drawable.bg_glass_pill_light
-                )
-            }
-            else -> {
-                val pillDrawable = ContextCompat.getDrawable(
-                    ctx,
-                    if (enabled) R.drawable.bg_shield_pill_active else R.drawable.bg_shield_pill_paused
-                )
-                binding.btnShieldDashboard.background = pillDrawable
-            }
-        }
-        val tintColor = when {
-            isGold && enabled -> LiquidGlassHelper.GOLD_ACCENT
-            enabled -> ContextCompat.getColor(ctx, R.color.shield_active)
-            else -> ContextCompat.getColor(ctx, R.color.shield_paused)
-        }
-        val badgeTextColor = if (isGold && enabled) {
-            LiquidGlassHelper.GOLD_DARK_TEXT
-        } else {
-            ContextCompat.getColor(ctx, R.color.counter_badge_text)
-        }
+        binding.btnShieldDashboard.background = ThemeEngine.buildPillDrawable(
+            ctx,
+            tokens,
+            glassMode = currentSettings.liquidGlassEnabled,
+            accentTinted = enabled
+        )
+        val tintColor = if (enabled) tokens.accent else tokens.paused
+        val badgeTextColor = if (enabled) tokens.onAccent else tokens.textPrimary
         binding.ivShieldIcon.imageTintList = ColorStateList.valueOf(tintColor)
         binding.tvBlockedBadge.backgroundTintList = ColorStateList.valueOf(tintColor)
         binding.tvBlockedBadge.setTextColor(badgeTextColor)
@@ -2403,6 +2367,7 @@ class MainActivity :
 
         if (themeChanged || goldChanged) {
             applyAppTheme(settings.darkModeEnabled)
+            MotionHelper.animateThemeCrossfade(binding.topBar, ThemeEngine.shouldAnimate(this, settings))
             if (themeChanged) {
                 // Reload YouTube so the server sends the matching native Light/Dark stylesheet immediately.
                 binding.webView.reload()
@@ -2413,14 +2378,9 @@ class MainActivity :
                     null
                 )
             }
-            // Re-inflate the open bottom sheet so every Material 3 control picks up the new theme immediately.
-            val sheet = supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet
-            if (sheet != null) {
-                sheet.dismissAllowingStateLoss()
-                mainHandler.postDelayed({
-                    if (!isFinishing && !isDestroyed) openDashboard()
-                }, 120L)
-            }
+            // Also notify any open Dashboard sheet without tearing it down (zero flicker, preserves scroll).
+            (supportFragmentManager.findFragmentByTag(DashboardBottomSheet.TAG) as? DashboardBottomSheet)
+                ?.refreshContent()
         } else if (glassChanged || starsChanged) {
             LiquidGlassHelper.applyToMainChrome(
                 ctx = themedContext(),
@@ -2560,14 +2520,14 @@ class MainActivity :
             val currentIdx = speeds.indexOfFirst {
                 kotlin.math.abs(it - currentSettings.defaultPlaybackSpeed) < 0.01f
             }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(themedContext())
+            val builder = MaterialAlertDialogBuilder(themedContext())
                 .setTitle(R.string.playback_speed_title)
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                     onPlaybackSpeedSelected(speeds[which])
                     updateMusicToggleTints()
                     dialog.dismiss()
                 }
-                .show()
+            ThemeEngine.showThemedDialog(builder, currentSettings)
         }
         binding.btnAudioQueue.setOnClickListener {
             openMusicQueueDialog()
@@ -2658,13 +2618,9 @@ class MainActivity :
     }
 
     private fun updateMusicToggleTints() {
-        val ctx = themedContext()
-        val activeColor = if (currentSettings.goldenThemeEnabled) {
-            LiquidGlassHelper.GOLD_ACCENT
-        } else {
-            ContextCompat.getColor(ctx, R.color.shield_active)
-        }
-        val inactiveColor = ContextCompat.getColor(ctx, R.color.text_secondary)
+        val tokens = ThemeEngine.tokens(currentSettings)
+        val activeColor = tokens.accent
+        val inactiveColor = tokens.textSecondary
         binding.btnAudioShuffle.imageTintList = ColorStateList.valueOf(
             if (musicShuffleEnabled) activeColor else inactiveColor
         )
@@ -2806,7 +2762,7 @@ class MainActivity :
                     playMusicTrack(tracks[which], pushCurrent = true)
                 }
             }
-            builder.show()
+            ThemeEngine.showThemedDialog(builder, currentSettings)
         }
     }
 
@@ -3250,32 +3206,24 @@ class MainActivity :
         }
         activeUpdateBannerInfo = info
 
-        val ctx = themedContext()
-        val isGold = currentSettings.goldenThemeEnabled
-        val isDark = currentSettings.darkModeEnabled
-        val accent = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
-        val titleColor = if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(ctx, R.color.text_primary)
-        val subColor = if (isGold) Color.parseColor("#E7D6A0") else ContextCompat.getColor(ctx, R.color.text_secondary)
-        val btnTextOnAccent = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else Color.WHITE
+        val tokens = ThemeEngine.tokens(currentSettings)
+        val glass = currentSettings.liquidGlassEnabled
 
-        binding.updatePopupBanner.setBackgroundResource(
-            when {
-                isGold -> R.drawable.bg_gold_card
-                isDark -> R.drawable.bg_modern_card_glow_dark
-                else -> R.drawable.bg_modern_card_glow_light
-            }
+        binding.updatePopupBanner.background = ThemeEngine.buildCardDrawable(
+            this,
+            tokens,
+            glassMode = glass,
+            elevated = true,
+            accented = tokens.mode.isGold,
+            cornerRadiusDp = com.tubeshield.app.theme.DesignSystem.RADIUS_HERO_CARD_DP
         )
-        binding.ivUpdateBannerIcon.imageTintList = ColorStateList.valueOf(accent)
-        binding.tvUpdateBannerTitle.setTextColor(titleColor)
-        binding.tvUpdateBannerSubtitle.setTextColor(subColor)
-        binding.btnUpdateBannerClose.imageTintList = ColorStateList.valueOf(subColor)
-        binding.btnUpdateBannerLater.setTextColor(subColor)
-        binding.btnUpdateBannerLater.strokeColor = ColorStateList.valueOf(
-            if (isGold) Color.parseColor("#59F5C542") else ContextCompat.getColor(ctx, R.color.stroke_subtle)
-        )
-        binding.btnUpdateBannerNow.backgroundTintList = ColorStateList.valueOf(accent)
-        binding.btnUpdateBannerNow.setTextColor(btnTextOnAccent)
-        binding.updateBannerCountdown.progressTintList = ColorStateList.valueOf(accent)
+        binding.ivUpdateBannerIcon.imageTintList = ColorStateList.valueOf(tokens.accent)
+        binding.tvUpdateBannerTitle.setTextColor(tokens.textPrimary)
+        binding.tvUpdateBannerSubtitle.setTextColor(tokens.textSecondary)
+        binding.btnUpdateBannerClose.imageTintList = ColorStateList.valueOf(tokens.textSecondary)
+        ThemeEngine.styleOutlinedButton(binding.btnUpdateBannerLater, tokens, glass, accent = false)
+        ThemeEngine.stylePrimaryButton(binding.btnUpdateBannerNow, tokens)
+        binding.updateBannerCountdown.progressTintList = ColorStateList.valueOf(tokens.accent)
 
         val sizeLabel = if (info.apkSizeBytes > 0L) " · ${VideoDownloadHelper.formatBytes(info.apkSizeBytes)}" else ""
         binding.tvUpdateBannerTitle.text = "New Update · v${info.versionName}$sizeLabel"
@@ -3438,7 +3386,7 @@ class MainActivity :
             ""
         }
         val msg = "${info.releaseNotes}\n\nSize: ${if (sizeText.isNotBlank()) sizeText.trim(' ', '(', ')') else "APK"}"
-        MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.update_available_title, info.versionName))
             .setMessage(msg)
             .setPositiveButton(R.string.update_now) { _, _ ->
@@ -3450,10 +3398,11 @@ class MainActivity :
                 }
             }
             .setNegativeButton(R.string.update_later, null)
-            .show()
+        ThemeEngine.showThemedDialog(builder, currentSettings)
     }
 
     private fun startUpdateDownload(info: com.tubeshield.app.update.UpdateInfo) {
+        val tokens = ThemeEngine.tokens(currentSettings)
         val pad = dpToPx(20)
         val container = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -3462,7 +3411,7 @@ class MainActivity :
         val statusTv = android.widget.TextView(this).apply {
             setText(R.string.update_downloading)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(themedContext(), R.color.text_secondary))
+            setTextColor(tokens.textSecondary)
         }
         val progressBar = android.widget.ProgressBar(
             this,
@@ -3471,6 +3420,8 @@ class MainActivity :
         ).apply {
             max = 100
             progress = 0
+            progressTintList = ColorStateList.valueOf(tokens.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(tokens.sliderTrackInactive)
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3480,15 +3431,14 @@ class MainActivity :
         container.addView(progressBar)
 
         var downloadJob: Job? = null
-        val dialog = MaterialAlertDialogBuilder(this)
+        val builder = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.update_available_title, info.versionName))
             .setView(container)
             .setCancelable(false)
             .setNegativeButton(R.string.cancel) { _, _ ->
                 downloadJob?.cancel()
             }
-            .create()
-        dialog.show()
+        val dialog = ThemeEngine.showThemedDialog(builder, currentSettings)
 
         downloadJob = lifecycleScope.launch {
             val result = com.tubeshield.app.update.AppUpdater.downloadUpdateApk(

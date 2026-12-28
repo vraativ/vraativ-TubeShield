@@ -23,6 +23,7 @@ import com.tubeshield.app.data.PrefsManager
 import com.tubeshield.app.databinding.BottomSheetDashboardBinding
 import com.tubeshield.app.player.ShortsQualityHelper
 import com.tubeshield.app.player.VolumeBoosterHelper
+import com.tubeshield.app.theme.ThemeEngine
 import com.tubeshield.app.util.Formatters
 
 class DashboardBottomSheet : BottomSheetDialogFragment() {
@@ -172,32 +173,24 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             goldTheme = settings.goldenThemeEnabled,
             goldenStarsEnabled = settings.goldenStarsEnabled
         )
+        val tokens = ThemeEngine.tokens(settings)
         styleCategoryChips(settings.liquidGlassEnabled, settings.darkModeEnabled, settings.goldenThemeEnabled)
 
         // Master status header
-        val activeColor = if (settings.goldenThemeEnabled) {
-            LiquidGlassHelper.GOLD_ACCENT
-        } else {
-            ContextCompat.getColor(
-                requireContext(),
-                if (settings.masterEnabled) R.color.shield_active else R.color.shield_paused
-            )
-        }
+        val activeColor = if (settings.masterEnabled) tokens.accent else tokens.paused
         b.switchMaster.isChecked = settings.masterEnabled
-        b.shieldCircle.setBackgroundResource(
-            when {
-                settings.goldenThemeEnabled -> R.drawable.bg_gold_pill
-                settings.masterEnabled -> R.drawable.bg_shield_pill_active
-                else -> R.drawable.bg_shield_pill_paused
-            }
+        b.shieldCircle.background = ThemeEngine.buildIconContainerDrawable(
+            requireContext(), tokens, active = settings.masterEnabled
         )
         b.ivMasterShield.imageTintList = ColorStateList.valueOf(activeColor)
         b.tvMasterStatusTitle.setText(
             if (settings.masterEnabled) R.string.protection_active else R.string.protection_paused
         )
+        b.tvMasterStatusTitle.setTextColor(tokens.textPrimary)
         b.tvMasterStatusDesc.setText(
             if (settings.masterEnabled) R.string.protection_active_desc else R.string.protection_paused_desc
         )
+        b.tvMasterStatusDesc.setTextColor(tokens.textSecondary)
 
         val historyCount = callback?.getWatchHistoryCount() ?: 0
         b.tvWatchHistorySummary.text = if (historyCount <= 0) {
@@ -247,10 +240,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         }
         b.tvVolumeBoostValue.text = VolumeBoosterHelper.formatBadgeLabel(selectedVolumeBoost)
         b.tvVolumeBoostValue.setTextColor(
-            ContextCompat.getColor(
-                requireContext(),
-                if (selectedVolumeBoost > VolumeBoosterHelper.MIN_PERCENT) R.color.shield_active else R.color.text_muted
-            )
+            if (selectedVolumeBoost > VolumeBoosterHelper.MIN_PERCENT) tokens.accent else tokens.textMuted
         )
 
         // Feature toggles
@@ -348,39 +338,10 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun styleCategoryChips(liquidGlass: Boolean, isDark: Boolean, goldTheme: Boolean = false) {
-        val ctx = requireContext()
-        val activeBg = when {
-            goldTheme -> LiquidGlassHelper.GOLD_BG_TINT
-            liquidGlass -> if (isDark) Color.parseColor("#4710B981") else Color.parseColor("#2B059669")
-            else -> ContextCompat.getColor(ctx, R.color.shield_active_bg)
-        }
-        val inactiveBg = when {
-            goldTheme -> Color.parseColor("#18F5C542")
-            liquidGlass -> if (isDark) Color.parseColor("#24FFFFFF") else Color.parseColor("#88FFFFFF")
-            else -> ContextCompat.getColor(ctx, R.color.bg_card)
-        }
-        val activeStroke = if (goldTheme) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
-        val inactiveStroke = when {
-            goldTheme -> Color.parseColor("#4DF5C542")
-            liquidGlass -> if (isDark) Color.parseColor("#3DFFFFFF") else Color.parseColor("#CCFFFFFF")
-            else -> ContextCompat.getColor(ctx, R.color.stroke_subtle)
-        }
-        val textPrimary = ContextCompat.getColor(ctx, R.color.text_primary)
-        val textSecondary = ContextCompat.getColor(ctx, R.color.text_secondary)
-
-        val states = arrayOf(
-            intArrayOf(android.R.attr.state_checked),
-            intArrayOf()
-        )
-        val bgList = ColorStateList(states, intArrayOf(activeBg, inactiveBg))
-        val strokeList = ColorStateList(states, intArrayOf(activeStroke, inactiveStroke))
-        val textList = ColorStateList(states, intArrayOf(textPrimary, textSecondary))
-
+        val tokens = ThemeEngine.tokens(darkModeEnabled = isDark, goldenThemeEnabled = goldTheme)
         for (i in 0 until binding.chipGroupCategories.childCount) {
             val chip = binding.chipGroupCategories.getChildAt(i) as? Chip ?: continue
-            chip.chipBackgroundColor = bgList
-            chip.chipStrokeColor = strokeList
-            chip.setTextColor(textList)
+            ThemeEngine.styleChip(chip, tokens, liquidGlass)
         }
     }
 
@@ -657,11 +618,12 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
     private fun renderRecentEvents(events: List<BlockedEvent>) {
         val container = binding.containerRecentEvents
         container.removeAllViews()
+        val tokens = ThemeEngine.tokens(prefsManager.getSettings())
 
         if (events.isEmpty()) {
             val emptyTv = TextView(requireContext()).apply {
                 setText(R.string.no_activity_yet)
-                setTextColor(ContextCompat.getColor(context, R.color.text_muted))
+                setTextColor(tokens.textMuted)
                 textSize = 12f
             }
             container.addView(emptyTv)
@@ -669,7 +631,6 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         }
 
         val density = resources.displayMetrics.density
-        val goldTheme = prefsManager.getSettings().goldenThemeEnabled
         events.forEachIndexed { index, event ->
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -682,19 +643,17 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 }
             }
 
-            val badgeColor = when {
-                goldTheme && event.type != "video_ad" -> LiquidGlassHelper.GOLD_HIGHLIGHT
-                event.type == "video_ad" -> ContextCompat.getColor(requireContext(), R.color.accent_red)
-                event.type == "sponsor" -> ContextCompat.getColor(requireContext(), R.color.accent_blue)
-                event.type == "banner" -> ContextCompat.getColor(requireContext(), R.color.accent_amber)
-                else -> ContextCompat.getColor(requireContext(), R.color.shield_active)
+            val badgeFg = when (event.type) {
+                "video_ad" -> tokens.danger
+                "sponsor" -> tokens.info
+                "banner" -> tokens.warning
+                else -> tokens.accent
             }
-            val badgeBg = when {
-                goldTheme && event.type != "video_ad" -> R.drawable.bg_event_tag_gold
-                event.type == "video_ad" -> R.drawable.bg_event_tag_red
-                event.type == "sponsor" -> R.drawable.bg_event_tag_blue
-                event.type == "banner" -> R.drawable.bg_event_tag_amber
-                else -> R.drawable.bg_event_tag_emerald
+            val badgeBg = when (event.type) {
+                "video_ad" -> tokens.dangerSoft
+                "sponsor" -> tokens.infoSoft
+                "banner" -> tokens.warningSoft
+                else -> tokens.accentSoft
             }
             val badgeText = when (event.type) {
                 "video_ad" -> "VIDEO AD"
@@ -707,8 +666,8 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
                 text = badgeText
                 textSize = 9f
                 gravity = android.view.Gravity.CENTER
-                setTextColor(badgeColor)
-                setBackgroundResource(badgeBg)
+                setTextColor(badgeFg)
+                background = ThemeEngine.buildTagBadgeDrawable(requireContext(), badgeFg, badgeBg)
                 setPadding((7 * density).toInt(), (3 * density).toInt(), (7 * density).toInt(), (3 * density).toInt())
                 paint.isFakeBoldText = true
                 minWidth = (64 * density).toInt()
@@ -718,7 +677,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
             val labelView = TextView(requireContext()).apply {
                 text = event.label
                 textSize = 11.5f
-                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                setTextColor(tokens.textSecondary)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(

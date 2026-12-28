@@ -1,47 +1,42 @@
-/* TubeShield Liquid Glass Theme — Light Glass (m.youtube.com & www.youtube.com) */
+/* TubeShield Adaptive 3D Glass — Light Theme (Clean & Elegant) */
+/* Tokens: bg #F4F5F7 · surface #FFFFFF · surface2 #EEF0F3 · text #202938 · muted #737D8B · accent #315F50 · border #D9DEE8 */
 /* Intentionally leaves <video> and fullscreen video surfaces crystal clear. */
 
 html,
 body,
 ytm-app,
 ytm-app #app {
-    background: linear-gradient(180deg, #f3f7fc 0%, #eef4fb 55%, #f5f2fb 100%) !important;
+    background: linear-gradient(180deg, #F8F9FB 0%, #F4F5F7 56%, #EBEEF3 100%) !important;
+    color: #202938 !important;
 }
 
-/* Floating frosted top header (GPU composited for 120Hz scroll) */
+/* Bright translucent frosted top header */
 ytm-mobile-topbar-renderer,
 #header-bar,
 header.mobile-topbar-header,
 .mobile-topbar-header {
-    background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.90) 0%,
-        rgba(241, 246, 253, 0.86) 100%
-    ) !important;
-    -webkit-backdrop-filter: blur(6px) saturate(135%) !important;
-    backdrop-filter: blur(6px) saturate(135%) !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.93) 0%, rgba(244, 245, 247, 0.88) 100%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(130%) !important;
+    backdrop-filter: blur(8px) saturate(130%) !important;
     transform: translateZ(0);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.85) !important;
-    box-shadow:
-        0 4px 16px rgba(15, 23, 42, 0.06),
-        inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    border-bottom: 1px solid #D9DEE8 !important;
+    box-shadow: 0 3px 14px rgba(32, 41, 56, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
 }
 
 ytm-mobile-topbar-renderer .mobile-topbar-header-endpoint,
 ytm-mobile-topbar-renderer button,
 ytm-mobile-topbar-renderer .icon-button,
 ytm-mobile-topbar-renderer svg {
-    color: #0f172a !important;
+    color: #202938 !important;
     fill: currentColor !important;
 }
 
-/* Keep the red YouTube play icon crisp inside the logo */
 ytm-mobile-topbar-renderer ytm-home-logo svg path[fill="#FF0000"],
 ytm-mobile-topbar-renderer ytm-home-logo svg path[fill="#ff0000"],
 ytm-mobile-topbar-renderer .topbar-logo svg path[fill="#FF0000"],
 ytm-mobile-topbar-renderer .topbar-logo svg path[fill="#ff0000"],
 ytm-home-logo svg g path:first-child {
-    fill: #ff0033 !important;
+    fill: #315F50 !important;
 }
 
 /* Search bar glass capsule */
@@ -49,84 +44,70 @@ ytm-searchbox,
 .searchbox-form,
 .mobile-topbar-header-content input[type="search"],
 .mobile-topbar-header-content input[type="text"] {
-    background: rgba(255, 255, 255, 0.72) !important;
-    border: 1px solid rgba(255, 255, 255, 0.88) !important;
+    background: rgba(238, 240, 243, 0.85) !important;
+    border: 1px solid #D9DEE8 !important;
     border-radius: 999px !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
-    color: #0f172a !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    color: #202938 !important;
 }
 
-/* Frosted bottom navigation dock (pivot bar) */
+/* Bottom navigation dock */
 ytm-pivot-bar-renderer,
 .pivot-bar-item-tab {
     background: transparent !important;
 }
 
 ytm-pivot-bar-renderer {
-    background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.90) 0%,
-        rgba(240, 246, 254, 0.94) 100%
-    ) !important;
-    -webkit-backdrop-filter: blur(6px) saturate(135%) !important;
-    backdrop-filter: blur(6px) saturate(135%) !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 245, 247, 0.95) 100%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(130%) !important;
+    backdrop-filter: blur(8px) saturate(130%) !important;
     transform: translateZ(0);
-    border-top: 1px solid rgba(255, 255, 255, 0.9) !important;
-    box-shadow:
-        0 -4px 16px rgba(15, 23, 42, 0.06),
-        inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+    border-top: 1px solid #D9DEE8 !important;
+    box-shadow: 0 -3px 14px rgba(32, 41, 56, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
 }
 
-/* Category / filter chips (lightweight glass without per-scroll blur cost) */
+ytm-pivot-bar-item-renderer .pivot-bar-item-tab.pivot-selected {
+    color: #315F50 !important;
+}
+
+/* Category / filter chips */
 ytm-chip-cloud-renderer,
 yt-chip-cloud-renderer {
-    background: rgba(244, 248, 253, 0.86) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.65) !important;
+    background: rgba(244, 245, 247, 0.90) !important;
+    border-bottom: 1px solid rgba(217, 222, 232, 0.72) !important;
 }
 
 ytm-chip-cloud-chip-renderer .chip-container,
 yt-chip-cloud-chip-renderer #chip-container,
 .chip-bar .chip-container {
-    background: linear-gradient(
-        135deg,
-        rgba(255, 255, 255, 0.82) 0%,
-        rgba(236, 244, 253, 0.66) 100%
-    ) !important;
-    border: 1px solid rgba(255, 255, 255, 0.9) !important;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(238, 240, 243, 0.86) 100%) !important;
+    border: 1px solid #D9DEE8 !important;
     border-radius: 999px !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
-    color: #0f172a !important;
+    color: #202938 !important;
 }
 
 ytm-chip-cloud-chip-renderer[aria-selected="true"] .chip-container,
 yt-chip-cloud-chip-renderer[selected] #chip-container,
 .chip-bar .chip-container.selected {
-    background: linear-gradient(
-        135deg,
-        rgba(5, 150, 105, 0.90) 0%,
-        rgba(16, 185, 129, 0.80) 100%
-    ) !important;
-    border-color: rgba(255, 255, 255, 0.65) !important;
-    color: #ffffff !important;
+    background: #315F50 !important;
+    border-color: #315F50 !important;
+    color: #FFFFFF !important;
 }
 
-/* Soft rounded glass cards & thumbnails (safe box-sizing to avoid horizontal overflow) */
+/* Layered 3D feed cards */
 ytm-video-with-context-renderer,
 ytm-compact-video-renderer,
 ytm-slim-video-metadata-section-renderer,
 ytm-comment-thread-renderer {
-    background: linear-gradient(
-        155deg,
-        rgba(255, 255, 255, 0.70) 0%,
-        rgba(241, 246, 253, 0.56) 100%
-    ) !important;
-    border: 1px solid rgba(255, 255, 255, 0.86) !important;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 245, 247, 0.82) 100%) !important;
+    border: 1px solid #D9DEE8 !important;
     border-radius: 16px !important;
     box-sizing: border-box !important;
     width: auto !important;
     margin: 6px 8px !important;
     padding: 8px !important;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    box-shadow: 0 2px 10px rgba(32, 41, 56, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
 }
 
 ytm-video-with-context-renderer ytm-media-item,
@@ -142,20 +123,16 @@ ytm-thumbnail-cover,
     overflow: hidden !important;
 }
 
-/* Action bar buttons, pills, subscribe */
+/* Action bar buttons & pills */
 ytm-slim-video-action-bar-renderer button,
 ytm-slim-video-action-bar-renderer .yt-spec-button-shape-next,
 ytm-video-metadata-carousel-view-model,
 .yt-spec-button-shape-next--tonal,
 .yt-spec-button-shape-next--outline {
-    background: linear-gradient(
-        135deg,
-        rgba(255, 255, 255, 0.78) 0%,
-        rgba(235, 242, 252, 0.64) 100%
-    ) !important;
-    border: 1px solid rgba(255, 255, 255, 0.88) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
-    color: #0f172a !important;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(238, 240, 243, 0.82) 100%) !important;
+    border: 1px solid #D9DEE8 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+    color: #202938 !important;
 }
 
 /* Engagement panels, menus, popups & bottom sheets */
@@ -166,29 +143,22 @@ tp-yt-paper-dialog,
 .dialog-container,
 .bottom-sheet-container,
 .searchbox-dropdown {
-    background: linear-gradient(
-        165deg,
-        rgba(255, 255, 255, 0.82) 0%,
-        rgba(239, 245, 253, 0.78) 100%
-    ) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-    backdrop-filter: blur(24px) saturate(190%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.92) !important;
+    background: linear-gradient(165deg, rgba(255, 255, 255, 0.95) 0%, rgba(244, 245, 247, 0.92) 100%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    backdrop-filter: blur(20px) saturate(140%) !important;
+    border: 1px solid #D9DEE8 !important;
     border-radius: 22px !important;
-    box-shadow:
-        0 18px 44px rgba(15, 23, 42, 0.14),
-        inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+    box-shadow: 0 16px 40px rgba(32, 41, 56, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
 }
 
-/* Subtle section dividers instead of harsh opaque lines */
 ytm-item-section-renderer,
 ytm-single-column-watch-next-results-renderer,
 ytm-section-list-renderer {
     background: transparent !important;
-    border-color: rgba(15, 23, 42, 0.06) !important;
+    border-color: rgba(217, 222, 232, 0.6) !important;
 }
 
-/* Protect video player surface and fullscreen mode */
+/* Keep video playback crystal clear & untouched */
 #player-container-id,
 #movie_player,
 .html5-video-player,

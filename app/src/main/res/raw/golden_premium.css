@@ -1,23 +1,23 @@
-/* TubeShield Golden Premium Theme (m.youtube.com & www.youtube.com) */
-/* Pure GPU-friendly obsidian & brushed metallic gold styling (zero heavy scroll blur). */
+/* TubeShield Adaptive 3D Glass — Gold Theme (Luxurious & Restrained) */
+/* Tokens: bg #100F0B · surface #1C1911 · surface2 #302719 · text #F8F0D9 · muted #C9B77D · accent #D6AD48 · border #69542D */
 /* Intentionally leaves <video> and fullscreen video surfaces crystal clear. */
 
 html[data-ts-gold="true"],
 html[data-ts-gold="true"] body,
 html[data-ts-gold="true"] ytm-app,
 html[data-ts-gold="true"] ytm-app #app {
-    background: linear-gradient(180deg, #120d06 0%, #090704 52%, #100b05 100%) !important;
-    color: #fff6dc !important;
+    background: linear-gradient(180deg, #17140E 0%, #100F0B 56%, #0C0B08 100%) !important;
+    color: #F8F0D9 !important;
 }
 
-/* Luxury obsidian-gold top header */
+/* Refined obsidian & champagne-bordered header */
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer,
 html[data-ts-gold="true"] #header-bar,
 html[data-ts-gold="true"] header.mobile-topbar-header,
 html[data-ts-gold="true"] .mobile-topbar-header {
-    background: linear-gradient(180deg, rgba(24, 18, 9, 0.96) 0%, rgba(14, 11, 6, 0.94) 100%) !important;
-    border-bottom: 1px solid rgba(245, 197, 66, 0.28) !important;
-    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45) !important;
+    background: linear-gradient(180deg, rgba(28, 25, 17, 0.94) 0%, rgba(16, 15, 11, 0.92) 100%) !important;
+    border-bottom: 1px solid rgba(105, 84, 45, 0.72) !important;
+    box-shadow: 0 3px 16px rgba(6, 5, 3, 0.45), inset 0 1px 0 rgba(248, 240, 217, 0.08) !important;
     transform: translateZ(0);
 }
 
@@ -27,8 +27,8 @@ html[data-ts-gold="true"] ytm-mobile-topbar-renderer::after {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 1.5px;
-    background: linear-gradient(90deg, transparent, #c98a12, #ffe58f, #f5c542, transparent);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #69542D, #D6AD48, #69542D, transparent);
     pointer-events: none;
 }
 
@@ -36,20 +36,19 @@ html[data-ts-gold="true"] ytm-mobile-topbar-renderer .mobile-topbar-header-endpo
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer button,
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer .icon-button,
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer svg {
-    color: #ffe8a3 !important;
+    color: #F8F0D9 !important;
     fill: currentColor !important;
 }
 
-/* Metallic gold YouTube logo badge */
+/* Subtle Champagne Gold logo emblem */
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo svg path[fill="#FF0000"],
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo svg path[fill="#ff0000"],
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer .topbar-logo svg path[fill="#FF0000"],
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer .topbar-logo svg path[fill="#ff0000"],
 html[data-ts-gold="true"] ytm-home-logo svg g path:first-child {
-    fill: #f5c542 !important;
+    fill: #D6AD48 !important;
 }
 
-/* Display "YouTube Gold" branding in the mobile top header when Golden theme is active */
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer .mobile-topbar-header-endpoint,
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo {
     display: inline-flex !important;
@@ -60,37 +59,20 @@ html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo {
     width: auto !important;
 }
 
-@keyframes tsGoldShimmer {
-    0% { background-position: 0% 50%; }
-    100% { background-position: 200% 50%; }
-}
-
-@keyframes tsGoldLogoFloat {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    50% { transform: translate3d(0, -1px, 0) scale(1.035); }
-}
-
-html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo svg {
-    animation: tsGoldLogoFloat 3.4s ease-in-out infinite;
-    transform-origin: center center;
-}
-
 html[data-ts-gold="true"] ytm-mobile-topbar-renderer ytm-home-logo::after {
     content: "Gold";
     display: inline-block;
     margin-left: 5px;
-    padding: 1.5px 6.5px;
+    padding: 1.5px 6px;
     border-radius: 5px;
-    background: linear-gradient(110deg, #d49415 0%, #ffe999 30%, #fff8d6 45%, #f5c542 62%, #c98a12 100%);
-    background-size: 220% 100%;
-    animation: tsGoldShimmer 2.8s linear infinite;
-    color: #161005;
+    background: linear-gradient(135deg, #D6AD48 0%, #B89135 100%);
+    color: #100F0B;
     font-family: "Roboto Condensed", "Roboto", -apple-system, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 800;
     line-height: 1.15;
-    letter-spacing: 0.03em;
-    box-shadow: 0 1px 8px rgba(245, 197, 66, 0.45);
+    letter-spacing: 0.04em;
+    border: 1px solid rgba(248, 240, 217, 0.25);
     vertical-align: middle;
     pointer-events: none;
 }
@@ -99,70 +81,71 @@ html[data-ts-gold="true"] ytm-mobile-topbar-renderer[data-mode="searching"] ytm-
     display: none !important;
 }
 
-/* Search bar gold capsule */
+/* Search bar capsule */
 html[data-ts-gold="true"] ytm-searchbox,
 html[data-ts-gold="true"] .searchbox-form,
 html[data-ts-gold="true"] .mobile-topbar-header-content input[type="search"],
 html[data-ts-gold="true"] .mobile-topbar-header-content input[type="text"] {
-    background: rgba(245, 197, 66, 0.10) !important;
-    border: 1px solid rgba(245, 197, 66, 0.32) !important;
+    background: rgba(48, 39, 25, 0.65) !important;
+    border: 1px solid #69542D !important;
     border-radius: 999px !important;
-    color: #fff6dc !important;
+    color: #F8F0D9 !important;
 }
 
-/* Royal obsidian-gold bottom navigation dock */
+/* Warm obsidian bottom navigation dock */
 html[data-ts-gold="true"] ytm-pivot-bar-renderer {
-    background: linear-gradient(180deg, rgba(20, 15, 8, 0.96) 0%, rgba(10, 8, 4, 0.98) 100%) !important;
-    border-top: 1px solid rgba(245, 197, 66, 0.28) !important;
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.45) !important;
+    background: linear-gradient(180deg, rgba(28, 25, 17, 0.94) 0%, rgba(16, 15, 11, 0.97) 100%) !important;
+    border-top: 1px solid rgba(105, 84, 45, 0.72) !important;
+    box-shadow: 0 -4px 16px rgba(6, 5, 3, 0.45), inset 0 1px 0 rgba(248, 240, 217, 0.07) !important;
     transform: translateZ(0);
 }
 
 html[data-ts-gold="true"] ytm-pivot-bar-item-renderer .pivot-bar-item-tab.pivot-selected {
-    color: #f5c542 !important;
+    color: #D6AD48 !important;
 }
 
 html[data-ts-gold="true"] ytm-pivot-bar-item-renderer .pivot-bar-item-tab.pivot-selected::after {
-    background: linear-gradient(90deg, #c98a12, #ffe58f, #f5c542) !important;
+    background: #D6AD48 !important;
 }
 
 /* Category / filter chips */
 html[data-ts-gold="true"] ytm-chip-cloud-renderer,
 html[data-ts-gold="true"] yt-chip-cloud-renderer {
-    background: rgba(14, 10, 5, 0.94) !important;
-    border-bottom: 1px solid rgba(245, 197, 66, 0.14) !important;
+    background: rgba(16, 15, 11, 0.92) !important;
+    border-bottom: 1px solid rgba(105, 84, 45, 0.35) !important;
 }
 
 html[data-ts-gold="true"] ytm-chip-cloud-chip-renderer .chip-container,
 html[data-ts-gold="true"] yt-chip-cloud-chip-renderer #chip-container,
 html[data-ts-gold="true"] .chip-bar .chip-container {
-    background: rgba(245, 197, 66, 0.10) !important;
-    border: 1px solid rgba(245, 197, 66, 0.26) !important;
+    background: rgba(48, 39, 25, 0.58) !important;
+    border: 1px solid rgba(105, 84, 45, 0.75) !important;
     border-radius: 999px !important;
-    color: #f8e7b0 !important;
+    color: #C9B77D !important;
 }
 
 html[data-ts-gold="true"] ytm-chip-cloud-chip-renderer[aria-selected="true"] .chip-container,
 html[data-ts-gold="true"] yt-chip-cloud-chip-renderer[selected] #chip-container,
 html[data-ts-gold="true"] .chip-bar .chip-container.selected {
-    background: linear-gradient(135deg, #ffe58f 0%, #f5c542 48%, #c98a12 100%) !important;
-    border-color: #fff3c4 !important;
-    color: #161005 !important;
+    background: #D6AD48 !important;
+    border-color: #D6AD48 !important;
+    color: #100F0B !important;
     font-weight: 700 !important;
 }
 
-/* Feed cards with subtle gold border & containment for silky scroll */
+/* Subtle warm black 3D cards with hairline antique borders */
 html[data-ts-gold="true"] ytm-video-with-context-renderer,
 html[data-ts-gold="true"] ytm-compact-video-renderer,
 html[data-ts-gold="true"] ytm-slim-video-metadata-section-renderer,
 html[data-ts-gold="true"] ytm-comment-thread-renderer {
-    background: linear-gradient(155deg, rgba(245, 197, 66, 0.07) 0%, rgba(20, 15, 8, 0.55) 100%) !important;
-    border: 1px solid rgba(245, 197, 66, 0.18) !important;
+    background: linear-gradient(160deg, rgba(38, 32, 21, 0.85) 0%, rgba(28, 25, 17, 0.80) 100%) !important;
+    border: 1px solid rgba(105, 84, 45, 0.52) !important;
     border-radius: 16px !important;
     box-sizing: border-box !important;
     width: auto !important;
     margin: 6px 8px !important;
     padding: 8px !important;
+    box-shadow: 0 3px 12px rgba(6, 5, 3, 0.30), inset 0 1px 0 rgba(248, 240, 217, 0.06) !important;
     contain: layout style;
 }
 
@@ -171,47 +154,46 @@ html[data-ts-gold="true"] ytm-compact-video-renderer ytm-media-item {
     background: transparent !important;
 }
 
-/* Crisp gold-accented thumbnails */
 html[data-ts-gold="true"] ytm-thumbnail-cover,
 html[data-ts-gold="true"] .video-thumbnail-container-large,
 html[data-ts-gold="true"] .video-thumbnail-container-compact,
 html[data-ts-gold="true"] .media-item-thumbnail-container {
     border-radius: 12px !important;
     overflow: hidden !important;
-    box-shadow: 0 0 0 1px rgba(245, 197, 66, 0.18) !important;
+    box-shadow: 0 0 0 1px rgba(105, 84, 45, 0.42) !important;
 }
 
-/* Action buttons & TubeShield Quality pill */
+/* Action buttons & quality pill */
 html[data-ts-gold="true"] ytm-slim-video-action-bar-renderer button,
 html[data-ts-gold="true"] ytm-slim-video-action-bar-renderer .yt-spec-button-shape-next,
 html[data-ts-gold="true"] .yt-spec-button-shape-next--tonal,
 html[data-ts-gold="true"] .yt-spec-button-shape-next--outline {
-    background: rgba(245, 197, 66, 0.12) !important;
-    border: 1px solid rgba(245, 197, 66, 0.28) !important;
-    color: #fff3c4 !important;
+    background: rgba(48, 39, 25, 0.65) !important;
+    border: 1px solid rgba(105, 84, 45, 0.72) !important;
+    color: #F8F0D9 !important;
 }
 
 html[data-ts-gold="true"] .ts-yt-quality-pill {
-    background: linear-gradient(135deg, rgba(245, 197, 66, 0.22), rgba(180, 122, 12, 0.18)) !important;
-    border-color: rgba(245, 197, 66, 0.58) !important;
-    color: #fff3c4 !important;
+    background: rgba(48, 39, 25, 0.85) !important;
+    border-color: rgba(214, 173, 72, 0.55) !important;
+    color: #F8F0D9 !important;
 }
 
 html[data-ts-gold="true"] .ts-yt-quality-pill .ts-dot {
-    background: #f5c542 !important;
+    background: #D6AD48 !important;
 }
 
 html[data-ts-gold="true"] .ts-yt-quality-menu-badge {
-    color: #ffe58f !important;
-    background: rgba(245, 197, 66, 0.18) !important;
+    color: #F8F0D9 !important;
+    background: rgba(214, 173, 72, 0.18) !important;
 }
 
 html[data-ts-gold="true"] .ts-yt-quality-menu-item {
-    background: rgba(245, 197, 66, 0.08) !important;
-    border-bottom-color: rgba(245, 197, 66, 0.16) !important;
+    background: rgba(48, 39, 25, 0.45) !important;
+    border-bottom-color: rgba(105, 84, 45, 0.35) !important;
 }
 
-/* Engagement panels, menus, dialogs & SponsorBlock toast */
+/* Engagement panels, menus, dialogs & toast */
 html[data-ts-gold="true"] ytm-engagement-panel-section-list-renderer,
 html[data-ts-gold="true"] ytm-menu-popup-renderer,
 html[data-ts-gold="true"] ytm-action-sheet-renderer,
@@ -219,19 +201,20 @@ html[data-ts-gold="true"] tp-yt-paper-dialog,
 html[data-ts-gold="true"] .dialog-container,
 html[data-ts-gold="true"] .bottom-sheet-container,
 html[data-ts-gold="true"] .searchbox-dropdown {
-    background: linear-gradient(165deg, rgba(26, 20, 10, 0.96) 0%, rgba(12, 9, 5, 0.98) 100%) !important;
-    border: 1px solid rgba(245, 197, 66, 0.30) !important;
-    border-radius: 20px !important;
+    background: linear-gradient(165deg, rgba(28, 25, 17, 0.96) 0%, rgba(16, 15, 11, 0.98) 100%) !important;
+    border: 1px solid #69542D !important;
+    border-radius: 22px !important;
+    box-shadow: 0 20px 46px rgba(6, 5, 3, 0.55), inset 0 1px 0 rgba(248, 240, 217, 0.08) !important;
 }
 
 html[data-ts-gold="true"] #tubeshield-toast {
-    background: rgba(20, 15, 7, 0.95) !important;
-    border-color: rgba(245, 197, 66, 0.65) !important;
-    color: #fff6dc !important;
+    background: rgba(28, 25, 17, 0.96) !important;
+    border-color: rgba(214, 173, 72, 0.60) !important;
+    color: #F8F0D9 !important;
 }
 
 html[data-ts-gold="true"] #tubeshield-toast button {
-    color: #f5c542 !important;
+    color: #D6AD48 !important;
 }
 
 /* Keep video playback crystal clear & untouched */

@@ -209,28 +209,28 @@ class LiquidGlassYouTubeView @JvmOverloads constructor(
     private fun buildThemeShaders() {
         val (extTop, extBot, coreColors, corePos, meniscusTop, rimColors, playColors) = when (themeStyle) {
             ThemeStyle.GOLD_LIQUID -> ThemePalette(
-                extTop = Color.parseColor("#6E4706"),
-                extBot = Color.parseColor("#2B1A02"),
+                extTop = Color.parseColor("#69542D"),
+                extBot = Color.parseColor("#2A2213"),
                 coreColors = intArrayOf(
-                    Color.parseColor("#FFF4B8"),
-                    Color.parseColor("#F5C13A"),
-                    Color.parseColor("#C9850D"),
-                    Color.parseColor("#8A5404")
+                    Color.parseColor("#F8F0D9"),
+                    Color.parseColor("#D6AD48"),
+                    Color.parseColor("#A6822E"),
+                    Color.parseColor("#69542D")
                 ),
                 corePos = floatArrayOf(0f, 0.28f, 0.68f, 1f),
-                meniscusTop = Color.parseColor("#A8FFFDF0"),
+                meniscusTop = Color.parseColor("#99F8F0D9"),
                 rimColors = intArrayOf(
-                    Color.parseColor("#FFFDF0"),
-                    Color.parseColor("#88F5C542"),
-                    Color.parseColor("#33FFE58F"),
-                    Color.parseColor("#FFFFFF"),
-                    Color.parseColor("#66C98A12"),
-                    Color.parseColor("#FFFDF0")
+                    Color.parseColor("#F8F0D9"),
+                    Color.parseColor("#88D6AD48"),
+                    Color.parseColor("#33C9B77D"),
+                    Color.parseColor("#FFFBF0"),
+                    Color.parseColor("#6669542D"),
+                    Color.parseColor("#F8F0D9")
                 ),
                 playColors = intArrayOf(
-                    Color.parseColor("#3D2E14"),
-                    Color.parseColor("#181207"),
-                    Color.parseColor("#0A0703")
+                    Color.parseColor("#302719"),
+                    Color.parseColor("#1C1911"),
+                    Color.parseColor("#100F0B")
                 )
             )
             ThemeStyle.DARK_RUBY -> ThemePalette(
@@ -351,7 +351,7 @@ class LiquidGlassYouTubeView @JvmOverloads constructor(
         }
         playBevelPaint.strokeWidth = max(0.9f * density, badgeH * 0.014f)
         playBevelPaint.color = if (themeStyle == ThemeStyle.GOLD_LIQUID) {
-            Color.parseColor("#66F5C542")
+            Color.parseColor("#66D6AD48")
         } else {
             Color.parseColor("#B3FFFFFF")
         }
@@ -378,7 +378,7 @@ class LiquidGlassYouTubeView @JvmOverloads constructor(
 
         // 1. Wide soft ambient floor caustic glow (depth behind logo)
         val glowColor = if (themeStyle == ThemeStyle.GOLD_LIQUID) {
-            Color.parseColor("#F5C542")
+            Color.parseColor("#D6AD48")
         } else {
             Color.parseColor("#FF143C")
         }

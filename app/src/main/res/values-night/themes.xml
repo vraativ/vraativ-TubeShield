@@ -4,9 +4,12 @@
         <item name="colorPrimary">@color/shield_active</item>
         <item name="colorOnPrimary">@color/counter_badge_text</item>
         <item name="colorSecondary">@color/accent_emerald</item>
+        <item name="colorSurfaceVariant">@color/bg_surface_secondary</item>
+        <item name="colorOutline">@color/stroke_subtle</item>
         <item name="android:colorBackground">@color/bg_primary</item>
         <item name="colorSurface">@color/bg_sheet</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
         <item name="android:windowBackground">@color/bg_primary</item>
         <item name="android:statusBarColor">@color/bg_topbar</item>
         <item name="android:navigationBarColor">@color/bg_primary</item>
