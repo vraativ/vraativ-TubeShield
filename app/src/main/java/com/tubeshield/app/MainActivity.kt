@@ -780,6 +780,10 @@ class MainActivity :
             binding.webView.reload()
         }
         binding.btnHome.setOnClickListener {
+            binding.webView.evaluateJavascript(
+                "if (window.__tubeShieldClearScrollRestore) { window.__tubeShieldClearScrollRestore('/'); }",
+                null
+            )
             binding.webView.loadUrl(HOME_URL)
         }
         binding.btnShortsQuality.setOnClickListener {
@@ -1324,7 +1328,8 @@ class MainActivity :
             try {
                 val initFlags =
                     "window.__tubeShieldBgEnabled = ${currentSettings.backgroundAudioEnabled};\n" +
-                        "window.__tubeShieldDarkMode = ${currentSettings.darkModeEnabled};\n"
+                        "window.__tubeShieldDarkMode = ${currentSettings.darkModeEnabled};\n" +
+                        "window.__tubeShieldDeepJsonStrip = ${currentSettings.masterEnabled && currentSettings.deepJsonStrip};\n"
                 WebViewCompat.addDocumentStartJavaScript(
                     wv,
                     initFlags + bgDocStartScriptText,
