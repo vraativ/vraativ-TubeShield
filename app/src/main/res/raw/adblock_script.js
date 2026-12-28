@@ -1617,6 +1617,10 @@
                     channel: typeof vd.author === 'string' ? vd.author.trim() : '',
                     lengthSeconds: lenSec
                 };
+                var metaKeys = Object.keys(state.capturedMetaByVideoId);
+                if (metaKeys.length > 10) {
+                    delete state.capturedMetaByVideoId[metaKeys[0]];
+                }
             }
             var sd = data.streamingData;
             if (!videoId || !sd) return;
@@ -1661,6 +1665,10 @@
             collect(adapt, true);
             if (extracted.length > 0) {
                 state.capturedFormatsByVideoId[videoId] = extracted;
+                var fmtKeys = Object.keys(state.capturedFormatsByVideoId);
+                if (fmtKeys.length > 10) {
+                    delete state.capturedFormatsByVideoId[fmtKeys[0]];
+                }
             }
         });
     }
@@ -2142,6 +2150,10 @@
             var changed = vid !== state.currentVideoId;
             state.currentVideoId = vid;
             if (changed) {
+                if (state.adActive || state.savedMuted !== null || state.savedRate !== null) {
+                    state.adActive = false;
+                    restoreVideoStateIfNeeded();
+                }
                 state.segments = [];
                 state.skippedSegmentCooldown = {};
                 state.lastAppliedVideoId = '';
@@ -2364,6 +2376,10 @@
         video.addEventListener('pause', onPause);
         video.addEventListener('ended', onEnded);
         video.addEventListener('durationchange', onAdReady);
+        video.addEventListener('canplay', function () {
+            onAdReady();
+            checkPlaybackState();
+        });
         video.addEventListener('loadedmetadata', function () {
             onAdReady();
             checkPlaybackState();
@@ -2577,6 +2593,16 @@
         });
     }
 
+    function schedulePersistScrollMemory() {
+        if (state.scrollPersistTimer) {
+            clearTimeout(state.scrollPersistTimer);
+        }
+        state.scrollPersistTimer = setTimeout(function () {
+            state.scrollPersistTimer = null;
+            persistScrollMemory();
+        }, 120);
+    }
+
     function saveBrowseScroll(forceKey, explicitY, forceAllowZero, anchorObj) {
         loadScrollMemory();
         var key = (typeof forceKey === 'string' && forceKey) ? forceKey : (state.lastBrowseKey || getBrowseScrollKey(window.location.href));
@@ -2597,10 +2623,16 @@
         } else if (prev && prev.anchor && Math.abs(prev.y - y) < 80) {
             nextRec.anchor = prev.anchor;
         }
+        var prevVid = (prev && prev.anchor && prev.anchor.videoId) || '';
+        var nextVid = (nextRec.anchor && nextRec.anchor.videoId) || '';
+        if (prev && prev.y === nextRec.y && prevVid === nextVid && (now - (prev.ts || 0)) < 2000) {
+            state.lastBrowseKey = key;
+            return;
+        }
         state.savedScrollByKey[key] = nextRec;
         state.lastBrowseKey = key;
         state.lastScrollSaveMs = now;
-        persistScrollMemory();
+        schedulePersistScrollMemory();
     }
 
     function cancelScrollRestore() {
@@ -2724,8 +2756,6 @@
         };
 
         var notify = function (source) {
-            // Save final resume timestamp of the video we are leaving before clearing cache
-            reportWatchHistory(true);
             state.cachedVideo = null;
             state.cachedPlayer = null;
             syncShortsChromeMode();
@@ -2742,7 +2772,11 @@
 
             if (isNowWatch) {
                 cancelScrollRestore();
-                setTimeout(handleVideoAds, 30);
+                setTimeout(function () {
+                    checkVideoId(false);
+                    handleVideoAds();
+                    checkPlaybackState();
+                }, 25);
             } else if (newKey && (wasWatch || source === 'popstate')) {
                 scheduleScrollRestore(newKey);
             }
@@ -2759,7 +2793,12 @@
         };
 
         window.addEventListener('yt-navigate-finish', function () { notify('yt-navigate-finish'); }, true);
-        window.addEventListener('popstate', function () { notify('popstate'); }, true);
+        window.addEventListener('popstate', function () {
+            if (state.lastWasWatchPage) {
+                reportWatchHistory(true);
+            }
+            notify('popstate');
+        }, true);
         window.addEventListener('state-navigateend', function () { notify('state-navigateend'); }, true);
         window.addEventListener('pageshow', function (ev) {
             if (ev && ev.persisted) {
@@ -2781,11 +2820,16 @@
             history.pushState = function () {
                 var prevUrl = state.lastTrackedUrl || window.location.href;
                 var nextUrl = resolveUrlArg(arguments[2]);
-                var prevKey = getBrowseScrollKey(prevUrl);
-                if (prevKey && nextUrl !== prevUrl) {
-                    saveBrowseScroll(prevKey, readCurrentScrollY(), false);
-                    if (isWatchOrShortsUrl(nextUrl)) {
-                        state.navLeavingAtMs = Date.now();
+                if (nextUrl !== prevUrl) {
+                    if (state.lastWasWatchPage) {
+                        reportWatchHistory(true);
+                    }
+                    var prevKey = getBrowseScrollKey(prevUrl);
+                    if (prevKey) {
+                        saveBrowseScroll(prevKey, readCurrentScrollY(), false);
+                        if (isWatchOrShortsUrl(nextUrl)) {
+                            state.navLeavingAtMs = Date.now();
+                        }
                     }
                 }
                 var r = origPush.apply(this, arguments);
@@ -2795,11 +2839,16 @@
             history.replaceState = function () {
                 var prevUrl = state.lastTrackedUrl || window.location.href;
                 var nextUrl = resolveUrlArg(arguments[2]);
-                var prevKey = getBrowseScrollKey(prevUrl);
-                if (prevKey && nextUrl !== prevUrl) {
-                    saveBrowseScroll(prevKey, readCurrentScrollY(), false);
-                    if (isWatchOrShortsUrl(nextUrl)) {
-                        state.navLeavingAtMs = Date.now();
+                if (nextUrl !== prevUrl) {
+                    if (state.lastWasWatchPage) {
+                        reportWatchHistory(true);
+                    }
+                    var prevKey = getBrowseScrollKey(prevUrl);
+                    if (prevKey) {
+                        saveBrowseScroll(prevKey, readCurrentScrollY(), false);
+                        if (isWatchOrShortsUrl(nextUrl)) {
+                            state.navLeavingAtMs = Date.now();
+                        }
                     }
                 }
                 var r = origReplace.apply(this, arguments);

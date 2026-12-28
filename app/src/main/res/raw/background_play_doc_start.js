@@ -338,6 +338,7 @@
                 return null;
             }
 
+            var homePersistTimer = null;
             function writeCachedHomeFeed(bodyStr) {
                 if (!bodyStr || typeof bodyStr !== 'string' || bodyStr.length > HOME_FEED_MAX_CHARS) return;
                 var entry = { body: bodyStr, ts: Date.now() };
@@ -345,12 +346,22 @@
                 try {
                     if (typeof sessionStorage !== 'undefined') {
                         sessionStorage.removeItem(HOME_ALLOW_FRESH_KEY);
-                        sessionStorage.setItem(HOME_FEED_STORAGE_KEY, JSON.stringify(entry));
+                        if (homePersistTimer) clearTimeout(homePersistTimer);
+                        homePersistTimer = setTimeout(function () {
+                            homePersistTimer = null;
+                            try {
+                                sessionStorage.setItem(HOME_FEED_STORAGE_KEY, JSON.stringify(entry));
+                            } catch (_e) {}
+                        }, 100);
                     }
                 } catch (_e) {}
             }
 
             window.__tubeShieldAllowFreshHome = function () {
+                if (homePersistTimer) {
+                    clearTimeout(homePersistTimer);
+                    homePersistTimer = null;
+                }
                 window.__tubeShieldProtectHomeFeedUntil = 0;
                 window.__tubeShieldHomeFeedCache = null;
                 try {
@@ -431,9 +442,11 @@
                             }
                         }
                         if (val && typeof val === 'object' && val.contents) {
-                            try {
-                                writeCachedHomeFeed(JSON.stringify(val));
-                            } catch (_e) {}
+                            setTimeout(function () {
+                                try {
+                                    writeCachedHomeFeed(JSON.stringify(val));
+                                } catch (_e) {}
+                            }, 120);
                         }
                         return val;
                     };
