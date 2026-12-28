@@ -1329,7 +1329,7 @@ class MainActivity :
                 val initFlags =
                     "window.__tubeShieldBgEnabled = ${currentSettings.backgroundAudioEnabled};\n" +
                         "window.__tubeShieldDarkMode = ${currentSettings.darkModeEnabled};\n" +
-                        "window.__tubeShieldDeepJsonStrip = ${currentSettings.masterEnabled && currentSettings.deepJsonStrip};\n"
+                        "window.__tubeShieldDeepJsonStrip = ${currentSettings.masterEnabled && currentSettings.deepJsonAdStripping};\n"
                 WebViewCompat.addDocumentStartJavaScript(
                     wv,
                     initFlags + bgDocStartScriptText,
