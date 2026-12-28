@@ -53,8 +53,6 @@ import com.tubeshield.app.player.DataSaverHelper
 import com.tubeshield.app.player.NativeVolumeBooster
 import com.tubeshield.app.player.ShortsQualityHelper
 import com.tubeshield.app.service.BackgroundAudioService
-import com.tubeshield.app.theme.DesignSystem
-import com.tubeshield.app.theme.ThemeEngine
 import com.tubeshield.app.ui.LiquidGlassHelper
 import com.tubeshield.app.ui.MotionHelper
 import com.tubeshield.app.ui.ThumbnailLoader
@@ -319,21 +317,29 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     }
 
     private fun styleCategoryChips() {
-        val tokens = ThemeEngine.tokens(settings)
-        val glass = settings.liquidGlassEnabled
+        val isGold = settings.goldenThemeEnabled
+        val isDark = settings.darkModeEnabled
+        val activeColor = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(this, R.color.shield_active)
+        val activeText = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else Color.WHITE
+        val inactiveText = if (isGold) Color.parseColor("#E7D6A0") else ContextCompat.getColor(this, R.color.text_secondary)
         val container = binding.musicCategoriesContainer
         for (i in 0 until container.childCount) {
             val tv = container.getChildAt(i) as? TextView ?: continue
             val selected = tv.tag == activeCategoryQuery
-            tv.background = ThemeEngine.buildPillDrawable(
-                this,
-                tokens,
-                glassMode = glass,
-                accentTinted = false,
-                solidAccent = selected
+            tv.setBackgroundResource(
+                when {
+                    selected && isGold -> R.drawable.bg_gold_pill
+                    selected -> R.drawable.bg_counter_badge
+                    isGold -> R.drawable.bg_gold_card
+                    else -> R.drawable.bg_card_rounded
+                }
             )
-            tv.backgroundTintList = null
-            tv.setTextColor(if (selected) tokens.onAccent else tokens.textSecondary)
+            tv.setTextColor(if (selected) activeText else inactiveText)
+            if (selected && !isGold) {
+                tv.backgroundTintList = ColorStateList.valueOf(activeColor)
+            } else {
+                tv.backgroundTintList = null
+            }
         }
     }
 
@@ -412,7 +418,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             val speeds = ShortsQualityHelper.SPEED_PRESETS
             val labels = speeds.map { ShortsQualityHelper.formatSpeedLabel(it) }.toTypedArray()
             val idx = speeds.indexOfFirst { abs(it - settings.defaultPlaybackSpeed) < 0.01f }.coerceAtLeast(0)
-            val builder = MaterialAlertDialogBuilder(this)
+            MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.playback_speed_title)
                 .setSingleChoiceItems(labels, idx) { d, which ->
                     val chosen = ShortsQualityHelper.normalizeSpeed(speeds[which])
@@ -422,7 +428,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
                     updateToggleUi()
                     d.dismiss()
                 }
-            ThemeEngine.showThemedDialog(builder, settings)
+                .show()
         }
 
         binding.tabDiscover.setOnClickListener { selectTab(Tab.DISCOVER) }
@@ -482,8 +488,10 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     }
 
     private fun styleTabs() {
-        val tokens = ThemeEngine.tokens(settings)
-        val glass = settings.liquidGlassEnabled
+        val isGold = settings.goldenThemeEnabled
+        val activeText = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else Color.WHITE
+        val inactiveText = if (isGold) Color.parseColor("#E7D6A0") else ContextCompat.getColor(this, R.color.text_secondary)
+        val activeColor = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(this, R.color.shield_active)
         val map = listOf(
             Tab.DISCOVER to binding.tabDiscover,
             Tab.FAVORITES to binding.tabFavorites,
@@ -492,15 +500,20 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         )
         map.forEach { (tab, tv) ->
             val sel = tab == activeTab
-            tv.background = ThemeEngine.buildPillDrawable(
-                this,
-                tokens,
-                glassMode = glass,
-                accentTinted = false,
-                solidAccent = sel
+            tv.setBackgroundResource(
+                when {
+                    sel && isGold -> R.drawable.bg_gold_pill
+                    sel -> R.drawable.bg_counter_badge
+                    isGold -> R.drawable.bg_gold_card
+                    else -> R.drawable.bg_card_rounded
+                }
             )
-            tv.backgroundTintList = null
-            tv.setTextColor(if (sel) tokens.onAccent else tokens.textSecondary)
+            tv.setTextColor(if (sel) activeText else inactiveText)
+            if (sel && !isGold) {
+                tv.backgroundTintList = ColorStateList.valueOf(activeColor)
+            } else {
+                tv.backgroundTintList = null
+            }
         }
     }
 
@@ -538,8 +551,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             isFav = { libraryStore.isFavorite(it) },
             blockImages = settings.dataSaverBlockImages,
             goldTheme = settings.goldenThemeEnabled,
-            isDark = settings.darkModeEnabled,
-            liquidGlass = settings.liquidGlassEnabled
+            isDark = settings.darkModeEnabled
         )
         if (list.isEmpty()) {
             binding.tvMusicEmpty.setText(emptyMsgRes)
@@ -785,23 +797,21 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     }
 
     private fun updateFavoriteIcon() {
-        val tokens = ThemeEngine.tokens(settings)
         val fav = currentTrack?.let { libraryStore.isFavorite(it.videoId) } ?: false
         binding.btnMusicLike.setImageResource(
             if (fav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_border
         )
         val tint = if (fav) {
-            if (tokens.mode.isGold) tokens.accent else tokens.danger
+            if (settings.goldenThemeEnabled) LiquidGlassHelper.GOLD_ACCENT else Color.parseColor("#FF4E45")
         } else {
-            tokens.textSecondary
+            ContextCompat.getColor(this, R.color.text_secondary)
         }
         binding.btnMusicLike.imageTintList = ColorStateList.valueOf(tint)
     }
 
     private fun updateToggleUi() {
-        val tokens = ThemeEngine.tokens(settings)
-        val activeColor = tokens.accent
-        val inactiveColor = tokens.textSecondary
+        val activeColor = if (settings.goldenThemeEnabled) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(this, R.color.shield_active)
+        val inactiveColor = ContextCompat.getColor(this, R.color.text_secondary)
         binding.btnMusicShuffle.imageTintList = ColorStateList.valueOf(if (shuffleEnabled) activeColor else inactiveColor)
         binding.btnMusicShuffle.alpha = if (shuffleEnabled) 1f else 0.6f
         binding.btnMusicRepeat.imageTintList = ColorStateList.valueOf(if (settings.loopVideoEnabled) activeColor else inactiveColor)
@@ -832,89 +842,67 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
     }
 
     private fun applyThemeUi() {
-        val tokens = ThemeEngine.tokens(settings)
-        val glass = settings.liquidGlassEnabled
-        val isLight = tokens.mode.isLight
-
-        window.decorView.setBackgroundColor(tokens.background)
-        binding.musicRoot.background = ThemeEngine.buildBackdropDrawable(tokens, glass)
+        val isGold = settings.goldenThemeEnabled
+        val isDark = settings.darkModeEnabled
+        val bgColor = if (isGold) Color.parseColor("#0A0803") else ContextCompat.getColor(this, R.color.bg_primary)
+        window.decorView.setBackgroundColor(bgColor)
+        binding.musicRoot.setBackgroundColor(bgColor)
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = isLight
-            isAppearanceLightNavigationBars = isLight
+            isAppearanceLightStatusBars = !isDark && !isGold
+            isAppearanceLightNavigationBars = !isDark && !isGold
         }
 
-        // Top bar chrome
-        val accentList = ColorStateList.valueOf(tokens.accent)
-        val primaryList = ColorStateList.valueOf(tokens.textPrimary)
-        val secondaryList = ColorStateList.valueOf(tokens.textSecondary)
-        val mutedList = ColorStateList.valueOf(tokens.textMuted)
+        val cardBg = when {
+            isGold -> R.drawable.bg_music_deck_gold
+            isDark -> R.drawable.bg_music_deck_dark
+            else -> R.drawable.bg_music_deck_light
+        }
+        val pillBg = when {
+            isGold -> R.drawable.bg_data_meters_pill_gold
+            isDark -> R.drawable.bg_data_meters_pill_dark
+            else -> R.drawable.bg_data_meters_pill_light
+        }
+        val accent = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(this, R.color.shield_active)
+        val highlight = if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else accent
+        val accentList = ColorStateList.valueOf(accent)
 
-        binding.btnMusicBack.imageTintList = primaryList
-        binding.btnMusicMic.imageTintList = secondaryList
-        binding.tvMusicModeTitle.setTextColor(tokens.textPrimary)
-        binding.tvMusicTopData.background = ThemeEngine.buildPillDrawable(this, tokens, glassMode = glass)
-        binding.tvMusicTopData.setTextColor(if (tokens.mode.isGold) tokens.textPrimary else tokens.accent)
-
-        // Search & Player 3D glass cards
-        binding.musicSearchCard.background = ThemeEngine.buildCardDrawable(this, tokens, glassMode = glass)
-        (binding.musicSearchCard.getChildAt(0) as? android.widget.ImageView)?.imageTintList = mutedList
-        binding.etMusicSearch.setTextColor(tokens.textPrimary)
-        binding.etMusicSearch.setHintTextColor(tokens.textMuted)
-        binding.btnMusicSearchClear.imageTintList = mutedList
-
-        binding.musicPlayerCard.background = ThemeEngine.buildCardDrawable(
-            this,
-            tokens,
-            glassMode = glass,
-            elevated = true,
-            accented = tokens.mode.isGold,
-            cornerRadiusDp = DesignSystem.RADIUS_HERO_CARD_DP
+        binding.musicSearchCard.setBackgroundResource(cardBg)
+        binding.musicPlayerCard.setBackgroundResource(cardBg)
+        binding.tvMusicTopData.setBackgroundResource(pillBg)
+        binding.tvMusicTopData.setTextColor(highlight)
+        binding.tvMusicModeTitle.setTextColor(if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(this, R.color.text_primary))
+        binding.musicPlayGlowRing.setBackgroundResource(
+            if (isGold) R.drawable.bg_music_glow_circle_gold else R.drawable.bg_music_glow_circle
         )
-        binding.tvMusicTitle.setTextColor(tokens.textPrimary)
-        binding.tvMusicSubtitle.setTextColor(tokens.accent)
-        binding.tvMusicElapsed.setTextColor(tokens.textMuted)
-        binding.tvMusicDuration.setTextColor(tokens.textMuted)
-        binding.tvMusicDataStrip.setTextColor(if (tokens.mode.isGold) tokens.textSecondary else tokens.accent)
-        binding.tvMusicEmpty.setTextColor(tokens.textSecondary)
-        binding.musicProgressBar.progressTintList = accentList
-        binding.musicProgressBar.indeterminateTintList = accentList
-
-        binding.musicPlayGlowRing.background = ThemeEngine.buildGlowCircleDrawable(this, tokens, active = true)
-        binding.btnMusicPlayPause.imageTintList = ColorStateList.valueOf(tokens.onAccent)
-        binding.btnMusicPrev.imageTintList = primaryList
-        binding.btnMusicNext.imageTintList = primaryList
-
+        binding.btnMusicPlayPause.imageTintList = ColorStateList.valueOf(
+            if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else Color.WHITE
+        )
+        binding.tvMusicSubtitle.setTextColor(accent)
+        binding.tvMusicDataStrip.setTextColor(highlight)
         binding.seekMusicProgress.progressTintList = accentList
-        binding.seekMusicProgress.thumbTintList = accentList
-        binding.seekMusicProgress.progressBackgroundTintList = ColorStateList.valueOf(tokens.sliderTrackInactive)
-
-        listOf(binding.btnMusicBack10, binding.btnMusicFwd10, binding.btnMusicSpeed, binding.btnMusicBackToVideo)
-            .forEach { ThemeEngine.styleOutlinedButton(it, tokens, glass, accent = false) }
-        ThemeEngine.styleOutlinedButton(binding.btnMusicBitrate, tokens, glass, accent = true)
-
+        binding.seekMusicProgress.thumbTintList = ColorStateList.valueOf(highlight)
+        binding.btnMusicBitrate.setTextColor(highlight)
         listOf(binding.musicEq1, binding.musicEq2, binding.musicEq3, binding.musicEq4, binding.musicEq5)
             .forEach { it.backgroundTintList = accentList }
-
         styleTabs()
         styleCategoryChips()
-        renderCurrentTabList()
     }
 
     private fun openSleepTimerDialog() {
         val options = arrayOf("Off", "15 minutes", "30 minutes", "45 minutes", "60 minutes")
         val mins = intArrayOf(0, 15, 30, 45, 60)
         val currentIdx = mins.indexOf(sleepTimerMinutes).coerceAtLeast(0)
-        val builder = MaterialAlertDialogBuilder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle(R.string.music_sleep_timer)
             .setSingleChoiceItems(options, currentIdx) { d, which ->
                 setSleepTimer(mins[which])
                 d.dismiss()
             }
-        ThemeEngine.showThemedDialog(builder, settings)
+            .show()
     }
 
     private fun setSleepTimer(minutes: Int) {
@@ -1143,7 +1131,6 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         private var blockImages: Boolean = false
         private var goldTheme: Boolean = false
         private var isDark: Boolean = false
-        private var liquidGlass: Boolean = false
 
         fun submit(
             tracks: List<MusicTrack>,
@@ -1151,8 +1138,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             isFav: (String) -> Boolean,
             blockImages: Boolean,
             goldTheme: Boolean,
-            isDark: Boolean,
-            liquidGlass: Boolean = false
+            isDark: Boolean
         ) {
             this.items = tracks
             this.activeId = activeVideoId
@@ -1160,7 +1146,6 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             this.blockImages = blockImages
             this.goldTheme = goldTheme
             this.isDark = isDark
-            this.liquidGlass = liquidGlass
             notifyDataSetChanged()
         }
 
@@ -1174,24 +1159,40 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
             val b = holder.binding
             val ctx = b.root.context
             val isCurrent = item.videoId == activeId
-            val tokens = ThemeEngine.tokens(darkModeEnabled = isDark, goldenThemeEnabled = goldTheme)
+            val accent = if (goldTheme) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.shield_active)
+            val titleColor = when {
+                isCurrent && goldTheme -> LiquidGlassHelper.GOLD_HIGHLIGHT
+                goldTheme -> Color.parseColor("#FFF4C2")
+                isCurrent && isDark -> Color.parseColor("#A7F3D0")
+                isCurrent -> Color.parseColor("#065F46")
+                else -> ContextCompat.getColor(ctx, R.color.text_primary)
+            }
+            val metaColor = when {
+                goldTheme -> Color.parseColor("#C9B57C")
+                isCurrent && !isDark -> Color.parseColor("#047857")
+                else -> ContextCompat.getColor(ctx, R.color.text_secondary)
+            }
 
             b.tvTrackTitle.text = item.title
-            b.tvTrackTitle.setTextColor(if (isCurrent && !goldTheme) tokens.accent else tokens.textPrimary)
+            b.tvTrackTitle.setTextColor(titleColor)
             b.tvTrackMeta.text = listOf(item.channel, item.durationText)
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
                 .ifBlank { "Audio" }
-            b.tvTrackMeta.setTextColor(tokens.textSecondary)
+            b.tvTrackMeta.setTextColor(metaColor)
 
             b.viewActiveBar.visibility = if (isCurrent) View.VISIBLE else View.GONE
-            b.viewActiveBar.backgroundTintList = ColorStateList.valueOf(tokens.accent)
+            b.viewActiveBar.backgroundTintList = ColorStateList.valueOf(accent)
 
-            b.trackItemRoot.background = if (isCurrent) {
-                ThemeEngine.buildActiveRowDrawable(ctx, tokens, liquidGlass)
-            } else {
-                ThemeEngine.buildCardDrawable(ctx, tokens, liquidGlass)
-            }
+            b.trackItemRoot.setBackgroundResource(
+                when {
+                    isCurrent && goldTheme -> R.drawable.bg_music_track_active_gold
+                    isCurrent && isDark -> R.drawable.bg_music_track_active_dark
+                    isCurrent -> R.drawable.bg_music_track_active_light
+                    goldTheme -> R.drawable.bg_gold_card
+                    else -> R.drawable.bg_card_rounded
+                }
+            )
             b.ivTrackThumb.setImageResource(R.drawable.ic_music_note)
             if (!blockImages) {
                 ThumbnailLoader.load(b.ivTrackThumb, item.thumbnailUrl, R.drawable.ic_music_note)
@@ -1201,9 +1202,9 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
                 if (fav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_border
             )
             val tint = if (fav) {
-                if (tokens.mode.isGold) tokens.accent else tokens.danger
+                if (goldTheme) LiquidGlassHelper.GOLD_ACCENT else Color.parseColor("#FF4E45")
             } else {
-                tokens.textSecondary
+                ContextCompat.getColor(ctx, R.color.text_secondary)
             }
             b.btnTrackFavorite.imageTintList = ColorStateList.valueOf(tint)
             b.trackItemRoot.setOnClickListener { onPlayClick(item) }

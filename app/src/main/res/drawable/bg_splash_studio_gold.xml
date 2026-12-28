@@ -4,21 +4,21 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:centerColor="#100F0B"
-                android:endColor="#0B0A07"
-                android:startColor="#17140D"
+                android:startColor="#120E05"
+                android:centerColor="#0A0803"
+                android:endColor="#050402"
                 android:type="linear" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerColor="#0DD6AD48"
                 android:centerX="0.5"
                 android:centerY="0.44"
-                android:endColor="#00000000"
                 android:gradientRadius="62%p"
-                android:startColor="#22D6AD48"
+                android:startColor="#30F5C542"
+                android:centerColor="#12F5C542"
+                android:endColor="#00000000"
                 android:type="radial" />
         </shape>
     </item>

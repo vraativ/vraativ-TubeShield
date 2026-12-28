@@ -80,27 +80,15 @@ class GoldenStarsOverlayView @JvmOverloads constructor(
         applyPaletteColors()
     }
 
-    private var activeThemeMode: com.tubeshield.app.theme.AppThemeMode = com.tubeshield.app.theme.AppThemeMode.DARK
-
-    fun applyTheme(tokens: com.tubeshield.app.theme.ThemeTokens) {
-        if (activeThemeMode != tokens.mode) {
-            activeThemeMode = tokens.mode
-            lightModePalette = tokens.mode.isLight
-            applyPaletteColors()
-            invalidate()
-        }
-    }
-
     fun setStarsActive(active: Boolean, isLightMode: Boolean = false) {
-        val allowMotion = active && !com.tubeshield.app.theme.ThemeEngine.isSystemReducedMotion(context)
         val paletteChanged = lightModePalette != isLightMode
         lightModePalette = isLightMode
         if (paletteChanged) {
             applyPaletteColors()
         }
-        starsEnabled = allowMotion
-        visibility = if (allowMotion) VISIBLE else GONE
-        if (allowMotion && isAttachedToWindow && windowVisibility == VISIBLE) {
+        starsEnabled = active
+        visibility = if (active) VISIBLE else GONE
+        if (active && isAttachedToWindow && windowVisibility == VISIBLE) {
             startLoop()
         } else {
             stopLoop()
@@ -109,22 +97,14 @@ class GoldenStarsOverlayView @JvmOverloads constructor(
     }
 
     private fun applyPaletteColors() {
-        when (activeThemeMode) {
-            com.tubeshield.app.theme.AppThemeMode.LIGHT -> {
-                haloPaint.color = Color.parseColor("#315F50")
-                midGlowPaint.color = Color.parseColor("#737D8B")
-                corePaint.color = Color.parseColor("#FFFFFF")
-            }
-            com.tubeshield.app.theme.AppThemeMode.DARK -> {
-                haloPaint.color = Color.parseColor("#668CB9")
-                midGlowPaint.color = Color.parseColor("#AAB5C6")
-                corePaint.color = Color.parseColor("#F4F6FA")
-            }
-            com.tubeshield.app.theme.AppThemeMode.GOLD -> {
-                haloPaint.color = Color.parseColor("#69542D")
-                midGlowPaint.color = Color.parseColor("#D6AD48")
-                corePaint.color = Color.parseColor("#F8F0D9")
-            }
+        if (lightModePalette) {
+            haloPaint.color = Color.parseColor("#D99B16")
+            midGlowPaint.color = Color.parseColor("#F5C542")
+            corePaint.color = Color.parseColor("#FFF4C2")
+        } else {
+            haloPaint.color = Color.parseColor("#F5C542")
+            midGlowPaint.color = Color.parseColor("#FFE58F")
+            corePaint.color = Color.parseColor("#FFFBE6")
         }
     }
 

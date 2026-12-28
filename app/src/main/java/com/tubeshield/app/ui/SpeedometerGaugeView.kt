@@ -78,9 +78,9 @@ class SpeedometerGaugeView @JvmOverloads constructor(
     private var isDarkMode: Boolean = true
     private var needleAnimator: ValueAnimator? = null
 
-    private var colorLow: Int = com.tubeshield.app.theme.ThemeEngine.DARK_TOKENS.accent
-    private var colorMid: Int = com.tubeshield.app.theme.ThemeEngine.DARK_TOKENS.info
-    private var colorHigh: Int = com.tubeshield.app.theme.ThemeEngine.DARK_TOKENS.danger
+    private var colorLow: Int = Color.parseColor("#10B981")
+    private var colorMid: Int = Color.parseColor("#F5C542")
+    private var colorHigh: Int = Color.parseColor("#FF4E45")
 
     init {
         applyPalette()
@@ -93,30 +93,48 @@ class SpeedometerGaugeView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun applyTheme(tokens: com.tubeshield.app.theme.ThemeTokens) {
-        val gold = tokens.mode.isGold
-        val dark = tokens.mode.isDark
-        if (isGoldTheme == gold && isDarkMode == dark && trackPaint.color != 0) return
-        isGoldTheme = gold
-        isDarkMode = dark
-        trackPaint.color = com.tubeshield.app.theme.ThemeEngine.withAlpha(tokens.border, if (gold) 120 else 150)
-        tickPaint.color = com.tubeshield.app.theme.ThemeEngine.withAlpha(tokens.textSecondary, 110)
-        valuePaint.color = tokens.textPrimary
-        unitPaint.color = tokens.accent
-        labelPaint.color = tokens.textSecondary
-        colorLow = tokens.accent
-        colorMid = if (gold) tokens.textPrimary else tokens.info
-        colorHigh = tokens.danger
-        updateDynamicColors(currentProgress)
+    fun applyTheme(goldTheme: Boolean, isDark: Boolean) {
+        if (isGoldTheme == goldTheme && isDarkMode == isDark) return
+        isGoldTheme = goldTheme
+        isDarkMode = isDark
+        applyPalette()
         invalidate()
     }
 
-    fun applyTheme(goldTheme: Boolean, isDark: Boolean) {
-        applyTheme(com.tubeshield.app.theme.ThemeEngine.tokens(darkModeEnabled = isDark, goldenThemeEnabled = goldTheme))
-    }
-
     private fun applyPalette() {
-        applyTheme(com.tubeshield.app.theme.ThemeEngine.tokens(darkModeEnabled = isDarkMode, goldenThemeEnabled = isGoldTheme))
+        when {
+            isGoldTheme -> {
+                trackPaint.color = Color.parseColor("#38F5C542")
+                tickPaint.color = Color.parseColor("#66FFE58F")
+                valuePaint.color = Color.parseColor("#FFF4C2")
+                unitPaint.color = Color.parseColor("#E5C76B")
+                labelPaint.color = Color.parseColor("#B3FFE58F")
+                colorLow = Color.parseColor("#F5C542")
+                colorMid = Color.parseColor("#FFE58F")
+                colorHigh = Color.parseColor("#FF7A45")
+            }
+            isDarkMode -> {
+                trackPaint.color = Color.parseColor("#33FFFFFF")
+                tickPaint.color = Color.parseColor("#55FFFFFF")
+                valuePaint.color = Color.parseColor("#F4F4F5")
+                unitPaint.color = Color.parseColor("#34D399")
+                labelPaint.color = Color.parseColor("#A1A1AA")
+                colorLow = Color.parseColor("#10B981")
+                colorMid = Color.parseColor("#38BDF8")
+                colorHigh = Color.parseColor("#FF4E45")
+            }
+            else -> {
+                trackPaint.color = Color.parseColor("#240F172A")
+                tickPaint.color = Color.parseColor("#440F172A")
+                valuePaint.color = Color.parseColor("#0F172A")
+                unitPaint.color = Color.parseColor("#059669")
+                labelPaint.color = Color.parseColor("#475569")
+                colorLow = Color.parseColor("#059669")
+                colorMid = Color.parseColor("#0284C7")
+                colorHigh = Color.parseColor("#DC2626")
+            }
+        }
+        updateDynamicColors(currentProgress)
     }
 
     fun setReading(progress0to1: Float, value: String, unit: String) {
@@ -153,7 +171,7 @@ class SpeedometerGaugeView @JvmOverloads constructor(
         }
         progressPaint.color = activeColor
         glowPaint.color = Color.argb(72, Color.red(activeColor), Color.green(activeColor), Color.blue(activeColor))
-        needlePaint.color = if (isGoldTheme) Color.parseColor("#F8F0D9") else activeColor
+        needlePaint.color = if (isGoldTheme) Color.parseColor("#FFF8D6") else activeColor
         pivotPaint.color = activeColor
         pivotGlowPaint.color = Color.argb(90, Color.red(activeColor), Color.green(activeColor), Color.blue(activeColor))
     }
