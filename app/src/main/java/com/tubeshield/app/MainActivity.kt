@@ -384,255 +384,97 @@ class MainActivity :
     private fun playSplashScreenAnimation() {
         val ctx = themedContext()
         val isGold = currentSettings.goldenThemeEnabled
-        val bgColor = if (isGold) Color.parseColor("#0A0803") else ContextCompat.getColor(ctx, R.color.bg_primary)
-        val titleColor = if (isGold) LiquidGlassHelper.GOLD_ACCENT else ContextCompat.getColor(ctx, R.color.text_primary)
-        val subtitleColor = if (isGold) Color.parseColor("#C9B57C") else ContextCompat.getColor(ctx, R.color.text_secondary)
-        val accentColor = if (isGold) LiquidGlassHelper.GOLD_ACCENT else Color.parseColor("#FF1A3A")
-        val playTint = if (isGold) LiquidGlassHelper.GOLD_DARK_TEXT else Color.WHITE
+        val isDark = currentSettings.darkModeEnabled
+        val style = when {
+            isGold -> com.tubeshield.app.ui.LiquidGlassYouTubeView.ThemeStyle.GOLD_LIQUID
+            isDark -> com.tubeshield.app.ui.LiquidGlassYouTubeView.ThemeStyle.DARK_RUBY
+            else -> com.tubeshield.app.ui.LiquidGlassYouTubeView.ThemeStyle.LIGHT_RUBY
+        }
+        val studioBg = when {
+            isGold -> R.drawable.bg_splash_studio_gold
+            isDark -> R.drawable.bg_splash_studio_dark
+            else -> R.drawable.bg_splash_studio_light
+        }
+        val titleColor = when {
+            isGold -> LiquidGlassHelper.GOLD_HIGHLIGHT
+            isDark -> Color.parseColor("#FFFFFF")
+            else -> Color.parseColor("#0F172A")
+        }
+        val subtitleColor = when {
+            isGold -> Color.parseColor("#C9B57C")
+            isDark -> Color.parseColor("#94A3B8")
+            else -> Color.parseColor("#64748B")
+        }
 
         val overlay = binding.splashOverlay
         val content = binding.splashContent
-        val halo = binding.splashGlowHalo
-        val ripple = binding.splashRippleRing
-        val logoCard = binding.splashLogoCard
-        val playIcon = binding.splashLogoPlay
-        val shimmer = binding.splashLogoShimmer
-        val sparkleTop = binding.splashSparkleTopRight
-        val sparkleBot = binding.splashSparkleBottomLeft
+        val logo = binding.splashLiquidLogo
         val title = binding.tvSplashTitle
         val accentLine = binding.splashAccentLine
         val subtitle = binding.tvSplashSubtitle
 
         val density = resources.displayMetrics.density
         val easeOut = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
-        val elasticPop = android.view.animation.PathInterpolator(0.16f, 1f, 0.26f, 1.18f)
-        val shimmerEase = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
-        overlay.setBackgroundColor(bgColor)
+        overlay.setBackgroundResource(studioBg)
         overlay.alpha = 1f
         overlay.visibility = View.VISIBLE
         content.alpha = 1f
         content.scaleX = 1f
         content.scaleY = 1f
 
-        halo.setBackgroundResource(
-            if (isGold) R.drawable.bg_splash_glow_gold else R.drawable.bg_splash_glow_red
-        )
-        halo.alpha = 0f
-        halo.scaleX = 0.4f
-        halo.scaleY = 0.4f
-
-        ripple.backgroundTintList = ColorStateList.valueOf(accentColor)
-        ripple.alpha = 0f
-        ripple.scaleX = 0.55f
-        ripple.scaleY = 0.55f
-
-        logoCard.setBackgroundResource(
-            if (isGold) R.drawable.bg_splash_youtube_gold else R.drawable.bg_splash_youtube_red
-        )
-        logoCard.alpha = 0f
-        logoCard.scaleX = 0.28f
-        logoCard.scaleY = 0.28f
-        logoCard.rotation = -16f
-
-        playIcon.imageTintList = ColorStateList.valueOf(playTint)
-        playIcon.alpha = 0f
-        playIcon.scaleX = 0.2f
-        playIcon.scaleY = 0.2f
-        playIcon.translationX = -10f * density
-
-        shimmer.translationX = -86f * density
-        shimmer.alpha = if (isGold) 0.92f else 0.72f
-
-        val sparkleColor = if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else Color.parseColor("#FFD6DC")
-        sparkleTop.imageTintList = ColorStateList.valueOf(sparkleColor)
-        sparkleTop.alpha = 0f
-        sparkleTop.scaleX = 0.1f
-        sparkleTop.scaleY = 0.1f
-        sparkleTop.rotation = -35f
-
-        sparkleBot.imageTintList = ColorStateList.valueOf(sparkleColor)
-        sparkleBot.alpha = 0f
-        sparkleBot.scaleX = 0.1f
-        sparkleBot.scaleY = 0.1f
-        sparkleBot.rotation = 25f
+        logo.startSplash(style)
 
         title.setTextColor(titleColor)
         title.alpha = 0f
-        title.scaleX = 0.86f
-        title.scaleY = 0.86f
-        title.translationY = 16f * density
+        title.scaleX = 0.90f
+        title.scaleY = 0.90f
+        title.translationY = 14f * density
 
-        accentLine.setBackgroundColor(accentColor)
+        accentLine.setBackgroundResource(
+            if (isGold) R.drawable.bg_splash_hairline_gold else R.drawable.bg_splash_hairline_red
+        )
         accentLine.alpha = 0f
         accentLine.scaleX = 0f
 
         subtitle.setTextColor(subtitleColor)
         subtitle.alpha = 0f
-        subtitle.translationY = 12f * density
+        subtitle.translationY = 10f * density
 
-        // 1. Soft radial halo blooms behind the YouTube logo
-        halo.animate()
-            .alpha(0.95f)
-            .scaleX(1.18f)
-            .scaleY(1.18f)
-            .setStartDelay(80L)
-            .setDuration(620L)
-            .setInterpolator(easeOut)
-            .withLayer()
-            .withEndAction {
-                if (!isFinishing && !isDestroyed && overlay.visibility == View.VISIBLE) {
-                    halo.animate()
-                        .alpha(0.62f)
-                        .scaleX(1.0f)
-                        .scaleY(1.0f)
-                        .setDuration(900L)
-                        .setInterpolator(easeOut)
-                        .start()
-                }
-            }
-            .start()
-
-        // 2. YouTube badge spins & springs in
-        logoCard.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .rotation(0f)
-            .setStartDelay(100L)
-            .setDuration(640L)
-            .setInterpolator(elasticPop)
-            .withLayer()
-            .start()
-
-        // 3. Expanding shockwave ripple ring
-        ripple.animate()
-            .alpha(0.85f)
-            .scaleX(0.95f)
-            .scaleY(0.95f)
-            .setStartDelay(240L)
-            .setDuration(120L)
-            .withEndAction {
-                if (!isFinishing && !isDestroyed && overlay.visibility == View.VISIBLE) {
-                    ripple.animate()
-                        .alpha(0f)
-                        .scaleX(2.15f)
-                        .scaleY(2.15f)
-                        .setDuration(680L)
-                        .setInterpolator(easeOut)
-                        .withLayer()
-                        .start()
-                }
-            }
-            .start()
-
-        // 4. Inner Play triangle snaps in independently
-        playIcon.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .translationX(0f)
-            .setStartDelay(290L)
-            .setDuration(480L)
-            .setInterpolator(elasticPop)
-            .withLayer()
-            .start()
-
-        // 5. Diagonal glossy shimmer sweep across the YouTube badge
-        shimmer.animate()
-            .translationX(92f * density)
-            .setStartDelay(680L)
-            .setDuration(680L)
-            .setInterpolator(shimmerEase)
-            .withLayer()
-            .start()
-
-        // 6. Twinkling corner sparkles
-        sparkleTop.animate()
-            .alpha(0.95f)
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .rotation(18f)
-            .setStartDelay(620L)
-            .setDuration(520L)
-            .setInterpolator(elasticPop)
-            .withEndAction {
-                if (!isFinishing && !isDestroyed && overlay.visibility == View.VISIBLE) {
-                    sparkleTop.animate()
-                        .alpha(0.55f)
-                        .scaleX(0.82f)
-                        .scaleY(0.82f)
-                        .rotation(48f)
-                        .setDuration(1100L)
-                        .setInterpolator(easeOut)
-                        .start()
-                }
-            }
-            .start()
-
-        sparkleBot.animate()
-            .alpha(0.88f)
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .rotation(-15f)
-            .setStartDelay(780L)
-            .setDuration(480L)
-            .setInterpolator(elasticPop)
-            .withEndAction {
-                if (!isFinishing && !isDestroyed && overlay.visibility == View.VISIBLE) {
-                    sparkleBot.animate()
-                        .alpha(0.45f)
-                        .scaleX(0.78f)
-                        .scaleY(0.78f)
-                        .rotation(-45f)
-                        .setDuration(1050L)
-                        .setInterpolator(easeOut)
-                        .start()
-                }
-            }
-            .start()
-
-        // 7. "YouTube" wordmark glides up with smooth zoom
+        // "YouTube" wordmark glides cleanly up under the 3D glass emblem
         title.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
             .translationY(0f)
-            .setStartDelay(520L)
-            .setDuration(660L)
+            .setStartDelay(380L)
+            .setDuration(680L)
             .setInterpolator(easeOut)
             .withLayer()
             .start()
 
-        // 8. Center-expanding glowing accent divider
+        // Tapered luminous hairline expands smoothly from center
         accentLine.animate()
-            .alpha(0.88f)
+            .alpha(0.95f)
             .scaleX(1f)
-            .setStartDelay(880L)
-            .setDuration(500L)
+            .setStartDelay(760L)
+            .setDuration(560L)
             .setInterpolator(easeOut)
             .withLayer()
             .start()
 
-        // 9. "Developed by Pratik" graceful fade + drift
+        // "Developed by Pratik" graceful fade + upward drift
         subtitle.animate()
-            .alpha(0.86f)
+            .alpha(0.88f)
             .translationY(0f)
-            .setStartDelay(1060L)
-            .setDuration(600L)
+            .setStartDelay(940L)
+            .setDuration(620L)
             .setInterpolator(easeOut)
             .withLayer()
             .start()
-
-        // Subtle living float pulse on the YouTube badge once landed
-        mainHandler.postDelayed({
-            if (!isFinishing && !isDestroyed && overlay.visibility == View.VISIBLE) {
-                MotionHelper.startLogoFloatMotion(logoCard, true)
-            }
-        }, 760L)
 
         mainHandler.removeCallbacks(splashDismissRunnable)
-        mainHandler.postDelayed(splashDismissRunnable, 2650L)
+        mainHandler.postDelayed(splashDismissRunnable, 3000L)
     }
 
     private fun dismissSplashOverlay() {
@@ -641,18 +483,19 @@ class MainActivity :
         if (overlay.visibility != View.VISIBLE) return
         val easeOutExit = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
-        MotionHelper.stopLogoFloatMotion(binding.splashLogoCard)
-        binding.splashLogoCard.animate()
-            .scaleX(1.14f)
-            .scaleY(1.14f)
-            .setDuration(400L)
-            .setInterpolator(easeOutExit)
-            .start()
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 440L
+            interpolator = easeOutExit
+            addUpdateListener { a ->
+                binding.splashLiquidLogo.setExitFraction(a.animatedValue as Float)
+            }
+            start()
+        }
 
         binding.splashContent.animate()
             .alpha(0f)
-            .scaleX(1.05f)
-            .scaleY(1.05f)
+            .scaleX(1.04f)
+            .scaleY(1.04f)
             .setDuration(420L)
             .setInterpolator(easeOutExit)
             .withLayer()
@@ -664,6 +507,7 @@ class MainActivity :
             .setInterpolator(easeOutExit)
             .withLayer()
             .withEndAction {
+                binding.splashLiquidLogo.stopAnimation()
                 overlay.visibility = View.GONE
                 if (pendingOpenMusicModeOnSplashEnd) {
                     pendingOpenMusicModeOnSplashEnd = false
@@ -841,16 +685,9 @@ class MainActivity :
         binding.tvUpdateBannerTitle.animate().cancel()
         binding.tvUpdateBannerSubtitle.animate().cancel()
         binding.btnUpdateBannerNow.animate().cancel()
-        MotionHelper.stopLogoFloatMotion(binding.splashLogoCard)
+        binding.splashLiquidLogo.stopAnimation()
         binding.splashOverlay.animate().cancel()
         binding.splashContent.animate().cancel()
-        binding.splashGlowHalo.animate().cancel()
-        binding.splashRippleRing.animate().cancel()
-        binding.splashLogoCard.animate().cancel()
-        binding.splashLogoPlay.animate().cancel()
-        binding.splashLogoShimmer.animate().cancel()
-        binding.splashSparkleTopRight.animate().cancel()
-        binding.splashSparkleBottomLeft.animate().cancel()
         binding.splashAccentLine.animate().cancel()
         binding.tvSplashTitle.animate().cancel()
         binding.tvSplashSubtitle.animate().cancel()

@@ -894,12 +894,12 @@
             android:progressTint="@color/shield_active" />
     </LinearLayout>
 
-    <!-- Cinematic Animated Launch Splash Overlay -->
+    <!-- 3D Liquid Glass Launch Splash Overlay -->
     <FrameLayout
         android:id="@+id/splashOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/bg_primary"
+        android:background="@drawable/bg_splash_studio_light"
         android:clickable="true"
         android:clipChildren="false"
         android:elevation="24dp"
@@ -915,88 +915,14 @@
             android:clipToPadding="false"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingHorizontal="24dp">
+            android:paddingHorizontal="20dp">
 
-            <!-- Animated YouTube Logo Stage -->
-            <FrameLayout
-                android:id="@+id/splashLogoStage"
-                android:layout_width="160dp"
-                android:layout_height="120dp"
-                android:layout_marginBottom="10dp"
-                android:clipChildren="false"
-                android:clipToPadding="false">
-
-                <!-- Soft Ambient Radial Glow Halo -->
-                <View
-                    android:id="@+id/splashGlowHalo"
-                    android:layout_width="156dp"
-                    android:layout_height="156dp"
-                    android:layout_gravity="center"
-                    android:alpha="0"
-                    android:background="@drawable/bg_splash_glow_red" />
-
-                <!-- Expanding Shockwave Ripple Ring -->
-                <View
-                    android:id="@+id/splashRippleRing"
-                    android:layout_width="88dp"
-                    android:layout_height="88dp"
-                    android:layout_gravity="center"
-                    android:alpha="0"
-                    android:background="@drawable/bg_splash_ripple_ring" />
-
-                <!-- YouTube Rounded Badge with Glossy Shimmer Sweep -->
-                <FrameLayout
-                    android:id="@+id/splashLogoCard"
-                    android:layout_width="90dp"
-                    android:layout_height="64dp"
-                    android:layout_gravity="center"
-                    android:alpha="0"
-                    android:background="@drawable/bg_splash_youtube_red"
-                    android:clipToOutline="true"
-                    android:elevation="8dp">
-
-                    <ImageView
-                        android:id="@+id/splashLogoPlay"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
-                        android:layout_gravity="center"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_splash_play" />
-
-                    <View
-                        android:id="@+id/splashLogoShimmer"
-                        android:layout_width="42dp"
-                        android:layout_height="120dp"
-                        android:layout_gravity="center_vertical"
-                        android:alpha="0.85"
-                        android:background="@drawable/bg_splash_shimmer"
-                        android:rotation="22"
-                        android:translationX="-80dp" />
-                </FrameLayout>
-
-                <!-- Corner Diamond Sparkles -->
-                <ImageView
-                    android:id="@+id/splashSparkleTopRight"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_gravity="top|end"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginEnd="20dp"
-                    android:alpha="0"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_splash_sparkle" />
-
-                <ImageView
-                    android:id="@+id/splashSparkleBottomLeft"
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
-                    android:layout_gravity="bottom|start"
-                    android:layout_marginStart="24dp"
-                    android:layout_marginBottom="18dp"
-                    android:alpha="0"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_splash_sparkle" />
-            </FrameLayout>
+            <!-- True 3D Liquid Glass YouTube Emblem -->
+            <com.tubeshield.app.ui.LiquidGlassYouTubeView
+                android:id="@+id/splashLiquidLogo"
+                android:layout_width="216dp"
+                android:layout_height="156dp"
+                android:layout_marginBottom="4dp" />
 
             <TextView
                 android:id="@+id/tvSplashTitle"
@@ -1005,21 +931,21 @@
                 android:alpha="0"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:letterSpacing="-0.02"
+                android:letterSpacing="-0.025"
                 android:text="@string/splash_title"
                 android:textAlignment="center"
                 android:textColor="@color/text_primary"
                 android:textSize="38sp"
                 android:textStyle="bold" />
 
-            <!-- Center-Expanding Glowing Accent Line -->
+            <!-- Tapered Glowing Hairline Accent -->
             <View
                 android:id="@+id/splashAccentLine"
-                android:layout_width="76dp"
-                android:layout_height="2dp"
+                android:layout_width="112dp"
+                android:layout_height="1.5dp"
                 android:layout_marginTop="10dp"
                 android:alpha="0"
-                android:background="#F5C542"
+                android:background="@drawable/bg_splash_hairline_red"
                 android:scaleX="0" />
 
             <TextView
@@ -1030,11 +956,11 @@
                 android:alpha="0"
                 android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:letterSpacing="0.08"
+                android:letterSpacing="0.11"
                 android:text="@string/splash_subtitle"
                 android:textAlignment="center"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
         </LinearLayout>
     </FrameLayout>
 
