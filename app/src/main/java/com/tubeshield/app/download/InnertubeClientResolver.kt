@@ -20,6 +20,7 @@ object InnertubeClientResolver {
 
     private const val PLAYER_ENDPOINT = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
     private const val TIMEOUT_MS = 10_000
+    private const val MAX_RESPONSE_BYTES = 5 * 1024 * 1024
     private val VIDEO_ID_REGEX = Regex("""^[A-Za-z0-9_-]{11}$""")
 
     data class ClientProfile(
@@ -183,6 +184,7 @@ object InnertubeClientResolver {
                 doOutput = true
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
+                instanceFollowRedirects = false
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", profile.userAgent)
@@ -203,9 +205,7 @@ object InnertubeClientResolver {
                 return null
             }
 
-            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use {
-                it.readText()
-            }
+            val body = readBoundedText(conn.inputStream, MAX_RESPONSE_BYTES)
             parsePlayerAllStreamsResponse(body, videoId, profile)
         } catch (_: Exception) {
             null
@@ -413,6 +413,7 @@ object InnertubeClientResolver {
                 requestMethod = "POST"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
+                instanceFollowRedirects = false
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -422,12 +423,30 @@ object InnertubeClientResolver {
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(jsonPayload) }
             if (conn.responseCode !in 200..299) return null
-            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            readBoundedText(conn.inputStream, MAX_RESPONSE_BYTES)
         } catch (_: Exception) {
             null
         } finally {
             conn?.disconnect()
         }
+    }
+
+    private fun readBoundedText(inputStream: java.io.InputStream, maxBytes: Int): String {
+        val buffer = ByteArray(8 * 1024)
+        val out = java.io.ByteArrayOutputStream()
+        var total = 0
+        inputStream.use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw java.io.IOException("Innertube response exceeds maximum allowed size")
+                }
+                out.write(buffer, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     internal fun parseMusicTracksFromJson(

@@ -38,6 +38,8 @@ class VideoDownloadHelperTest {
         assertTrue(VideoDownloadHelper.isDirectHttpUrl("http://example.com/video.webm"))
         assertFalse(VideoDownloadHelper.isDirectHttpUrl("blob:https://m.youtube.com/uuid"))
         assertFalse(VideoDownloadHelper.isDirectHttpUrl("data:video/mp4;base64,aaa"))
+        assertFalse(VideoDownloadHelper.isDirectHttpUrl("https://user:pass@example.com/video.mp4"))
+        assertFalse(VideoDownloadHelper.isDirectHttpUrl("https:///video.mp4"))
         assertFalse(VideoDownloadHelper.isDirectHttpUrl(""))
         assertFalse(VideoDownloadHelper.isDirectHttpUrl(null))
     }

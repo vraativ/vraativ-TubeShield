@@ -67,6 +67,7 @@ object AdBlockEngine {
     )
 
     private val adServiceRegex = Regex("""^([a-z0-9-]+\.)*adservice\.google\.[a-z.]+$""")
+    private val googleWwwRegex = Regex("""^www\.google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$""")
 
     fun evaluateUrl(rawUrl: String?): BlockDecision {
         if (rawUrl.isNullOrBlank()) return BlockDecision(false)
@@ -79,11 +80,16 @@ object AdBlockEngine {
             return BlockDecision(false)
         }
         val lowerStart = rawUrl.lowercase(Locale.US)
-        if (lowerStart.startsWith("https://") &&
-            lowerStart.substringBefore('/').isNotEmpty()
-        ) {
-            val authority = lowerStart.removePrefix("https://").substringBefore('/').substringBefore('?')
-            if (authority.endsWith(".googlevideo.com") && !lowerStart.contains("adformat=")) {
+        if (lowerStart.startsWith("https://")) {
+            val authority = lowerStart.removePrefix("https://")
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringBefore(':')
+            if (!authority.contains('@') &&
+                authority.endsWith(".googlevideo.com") &&
+                !lowerStart.contains("adformat=")
+            ) {
                 return BlockDecision(false)
             }
         }
@@ -134,7 +140,7 @@ object AdBlockEngine {
         }
 
         // 5. Generic Google activeview / pagead paths on google.* hosts
-        if ((host == "www.google.com" || host.startsWith("www.google.")) &&
+        if (googleWwwRegex.matches(host) &&
             (path.startsWith("/pagead/") || path.startsWith("/ads/"))
         ) {
             return BlockDecision(true, "$host$path")
@@ -160,6 +166,8 @@ object AdBlockEngine {
         }
         val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
         if (scheme != "https") return false
+        if (!uri.rawUserInfo.isNullOrEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
         val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return false
         return isYouTubeHost(host) || host == "youtu.be"
     }

@@ -1374,15 +1374,14 @@ class MainActivity :
                     return true
                 }
 
-                val host = uri.host?.lowercase() ?: ""
-                val stayInApp = scheme == "https" && (
+                val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: ""
+                val hasSafeAuthority = uri.userInfo.isNullOrEmpty() && (uri.port == -1 || uri.port == 443)
+                val stayInApp = scheme == "https" && hasSafeAuthority && (
                     AdBlockEngine.isYouTubeHost(host) ||
                         host == "youtu.be" ||
                         host == "accounts.google.com" ||
                         host == "accounts.youtube.com" ||
                         host == "myaccount.google.com" ||
-                        host.endsWith(".googleusercontent.com") ||
-                        host.endsWith(".gstatic.com") ||
                         host == "consent.youtube.com" ||
                         host == "consent.google.com"
                     )
@@ -1541,6 +1540,7 @@ class MainActivity :
         binding.webView.evaluateJavascript(
             "window.__tubeShieldGetVideoAspect ? window.__tubeShieldGetVideoAspect() : ''"
         ) { raw ->
+            if (isFinishing || isDestroyed) return@evaluateJavascript
             val aspect = decodeJsStringResult(raw).toFloatOrNull()
             if (aspect != null && aspect > 0.2f && aspect < 5.0f) {
                 binding.fullscreenContainer.videoAspectRatio = aspect

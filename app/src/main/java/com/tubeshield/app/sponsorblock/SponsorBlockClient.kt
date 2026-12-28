@@ -50,6 +50,7 @@ class SponsorBlockClient {
                 requestMethod = "GET"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "TubeShield-Android/1.0")
             }
@@ -58,9 +59,7 @@ class SponsorBlockClient {
                 when (connection.responseCode) {
                     HttpURLConnection.HTTP_OK -> {
                         shouldCache = true
-                        val body = BufferedReader(InputStreamReader(connection.inputStream)).use {
-                            it.readText()
-                        }
+                        val body = readBoundedText(connection.inputStream, MAX_RESPONSE_BYTES)
                         parseHashPrefixResponse(body, cleanId, sortedCats)
                     }
                     HttpURLConnection.HTTP_NOT_FOUND -> {
@@ -101,7 +100,26 @@ class SponsorBlockClient {
         private const val MAX_CACHE_SIZE = 60
         private const val CACHE_TTL_MS = 10 * 60 * 1000L // 10 minutes
         private const val TIMEOUT_MS = 6_000
+        private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
         private val VIDEO_ID_REGEX = Regex("""^[A-Za-z0-9_-]{11}$""")
+
+        private fun readBoundedText(inputStream: java.io.InputStream, maxBytes: Int): String {
+            val buffer = ByteArray(8 * 1024)
+            val out = java.io.ByteArrayOutputStream()
+            var total = 0
+            inputStream.use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        throw java.io.IOException("SponsorBlock response exceeds limit")
+                    }
+                    out.write(buffer, 0, read)
+                }
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
 
         fun sha256Prefix(videoId: String, length: Int = 4): String {
             val digest = MessageDigest.getInstance("SHA-256")

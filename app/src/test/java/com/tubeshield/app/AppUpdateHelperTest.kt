@@ -94,6 +94,8 @@ class AppUpdateHelperTest {
         assertNull(AppUpdateHelper.parseLatestReleaseJson(evilJson, "1.0.1"))
         assertFalse(AppUpdateHelper.isTrustedUpdateUrl("http://github.com/vraativ/app.apk"))
         assertFalse(AppUpdateHelper.isTrustedUpdateUrl("https://evil.com/github.com/app.apk"))
+        assertFalse(AppUpdateHelper.isTrustedUpdateUrl("https://user:pass@github.com/vraativ/app.apk"))
+        assertFalse(AppUpdateHelper.isTrustedUpdateUrl("https://github.com:8443/vraativ/app.apk"))
         assertTrue(AppUpdateHelper.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/abc/app.apk"))
         assertEquals("", AppUpdateHelper.normalizeSha256Digest("sha256:not-a-valid-hash"))
     }

@@ -751,8 +751,8 @@ object GalleryDownloader {
                 if (code == 416) {
                     return 0L
                 }
-                if (code != HttpURLConnection.HTTP_PARTIAL && code != HttpURLConnection.HTTP_OK) {
-                    throw HttpStatusException(code, "Server returned HTTP $code")
+                if (code != HttpURLConnection.HTTP_PARTIAL && !(start == 0L && code == HttpURLConnection.HTTP_OK)) {
+                    throw HttpStatusException(code, "Server returned HTTP $code for Range chunk")
                 }
                 return copyStreamWithProgress(conn, outStream, buffer, baseWritten, totalBytes, onProgress)
             } catch (e: HttpStatusException) {
@@ -812,6 +812,9 @@ object GalleryDownloader {
         while (true) {
             val parsed = URL(currentUrl)
             val isHttps = parsed.protocol.equals("https", ignoreCase = true)
+            if (!isHttps) {
+                throw IOException("Blocked non-HTTPS download URL")
+            }
             val conn = (parsed.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 requestMethod = "GET"
@@ -830,7 +833,7 @@ object GalleryDownloader {
                 if (rangeStart != null && rangeEnd != null) {
                     setRequestProperty("Range", "bytes=$rangeStart-$rangeEnd")
                 }
-                if (cookieHeader.isNotBlank() && isHttps && isTrustedCookieHost(parsed.host)) {
+                if (cookieHeader.isNotBlank() && isTrustedCookieHost(parsed.host)) {
                     setRequestProperty("Cookie", cookieHeader)
                 }
             }
@@ -858,7 +861,7 @@ object GalleryDownloader {
     }
 
     internal fun isTrustedCookieHost(host: String?): Boolean {
-        val h = host?.lowercase()?.trim().orEmpty()
+        val h = host?.lowercase()?.trim()?.trimEnd('.').orEmpty()
         if (h.isBlank()) return false
         return h == "youtube.com" || h.endsWith(".youtube.com") ||
             h == "googlevideo.com" || h.endsWith(".googlevideo.com")

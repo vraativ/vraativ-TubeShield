@@ -276,10 +276,16 @@ object VideoDownloadHelper {
 
     fun isDirectHttpUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        val lower = url.lowercase(Locale.US)
-        if (!lower.startsWith("https://") && !lower.startsWith("http://")) return false
-        if (lower.startsWith("blob:") || lower.startsWith("data:")) return false
-        return true
+        val trimmed = url.trim()
+        val uri = try {
+            java.net.URI(trimmed)
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+        if (scheme != "https" && scheme != "http") return false
+        if (!uri.rawUserInfo.isNullOrEmpty()) return false
+        return !uri.host.isNullOrBlank()
     }
 
     fun sanitizeFileName(rawTitle: String?, qualityLabel: String?, extension: String): String {
