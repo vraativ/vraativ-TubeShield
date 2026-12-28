@@ -648,8 +648,12 @@ class MainActivity :
                 null
             )
         }
-        val audioPlaying = audioOnlyPlayer.isPlaying || isVideoPlaying
-        val keepAliveForBgAudio = currentSettings.backgroundAudioEnabled && (audioPlaying || bgSessionActive)
+        val webFallbackActive = currentSettings.audioOnlyMode &&
+            audioOnlyWebFallbackVideoId == currentVideoId &&
+            currentVideoId.isNotBlank()
+        val allowWebBgAudio = !currentSettings.audioOnlyMode || webFallbackActive
+        val audioPlaying = audioOnlyPlayer.isPlaying || (allowWebBgAudio && isVideoPlaying)
+        val keepAliveForBgAudio = currentSettings.backgroundAudioEnabled && (audioPlaying || (allowWebBgAudio && bgSessionActive))
         if (keepAliveForBgAudio) {
             nativeVolumeBooster.apply(currentSettings.volumeBoostPercent, active = true)
             enterBackgroundAudioMode()
@@ -2363,6 +2367,8 @@ class MainActivity :
 
         if (audioOnlyChanged) {
             if (settings.audioOnlyMode) {
+                isVideoPlaying = false
+                bgSessionActive = false
                 audioResolveJob?.cancel()
                 audioOnlyPlayer.stop()
                 stopAllMusicAnimations()

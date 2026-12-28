@@ -88,7 +88,8 @@ object AdBlockEngine {
                 .substringBefore(':')
             if (!authority.contains('@') &&
                 authority.endsWith(".googlevideo.com") &&
-                !lowerStart.contains("adformat=")
+                !lowerStart.contains("adformat=") &&
+                !lowerStart.contains("adformat%3d")
             ) {
                 return BlockDecision(false)
             }
@@ -134,7 +135,7 @@ object AdBlockEngine {
 
         // 4. GoogleVideo ad-tagged playback URLs only (leave normal streams untouched)
         if (host.endsWith(".googlevideo.com") || host == "googlevideo.com") {
-            if (query.contains("adformat=")) {
+            if (query.contains("adformat=") || query.contains("adformat%3d")) {
                 return BlockDecision(true, "googlevideo (ad stream)")
             }
         }

@@ -63,6 +63,9 @@ class AdBlockEngineTest {
     @Test
     fun blocksFragmentBypassAndRejectsSpoofedAuthorities() {
         assertTrue(AdBlockEngine.evaluateUrl("https://ads.doubleclick.net#x.googlevideo.com").blocked)
+        assertTrue(
+            AdBlockEngine.evaluateUrl("https://rr1---sn.googlevideo.com/videoplayback?expire=123&adformat%3d15_2_1").blocked
+        )
         assertFalse(AdBlockEngine.evaluateUrl("https://www.google.evil.com/ads/banner.js").blocked)
         assertTrue(AdBlockEngine.evaluateUrl("https://www.google.co.in/pagead/viewthroughconversion").blocked)
         assertFalse(AdBlockEngine.isYouTubeOrRelatedUrl("https://evil.com@m.youtube.com/watch?v=dQw4w9WgXcQ"))

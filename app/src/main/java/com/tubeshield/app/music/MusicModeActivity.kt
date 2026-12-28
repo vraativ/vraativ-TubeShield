@@ -875,6 +875,32 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         binding.tvMusicTopData.setBackgroundResource(pillBg)
         binding.tvMusicTopData.setTextColor(highlight)
         binding.tvMusicModeTitle.setTextColor(if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(this, R.color.text_primary))
+        binding.tvMusicTitle.setTextColor(if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(this, R.color.text_primary))
+        val primaryTint = ColorStateList.valueOf(
+            if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(this, R.color.text_primary)
+        )
+        val secondaryTint = ColorStateList.valueOf(
+            if (isGold) Color.parseColor("#E7D6A0") else ContextCompat.getColor(this, R.color.text_secondary)
+        )
+        val mutedColor = if (isGold) Color.parseColor("#C9B57C") else ContextCompat.getColor(this, R.color.text_muted)
+        val toolStroke = ColorStateList.valueOf(
+            if (isGold) LiquidGlassHelper.GOLD_STROKE else ContextCompat.getColor(this, R.color.stroke_subtle)
+        )
+        binding.btnMusicBack.imageTintList = primaryTint
+        binding.btnMusicMic.imageTintList = secondaryTint
+        binding.btnMusicPrev.imageTintList = primaryTint
+        binding.btnMusicNext.imageTintList = primaryTint
+        binding.tvMusicElapsed.setTextColor(mutedColor)
+        binding.tvMusicDuration.setTextColor(mutedColor)
+        binding.etMusicSearch.setTextColor(if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(this, R.color.text_primary))
+        binding.etMusicSearch.setHintTextColor(mutedColor)
+        listOf(binding.btnMusicBack10, binding.btnMusicFwd10, binding.btnMusicSpeed, binding.btnMusicBackToVideo).forEach { btn ->
+            btn.setTextColor(if (isGold) LiquidGlassHelper.GOLD_HIGHLIGHT else ContextCompat.getColor(this, R.color.text_primary))
+            btn.strokeColor = toolStroke
+        }
+        binding.btnMusicBitrate.strokeColor = ColorStateList.valueOf(
+            if (isGold) LiquidGlassHelper.GOLD_STROKE else ContextCompat.getColor(this, R.color.shield_active_stroke)
+        )
         binding.musicPlayGlowRing.setBackgroundResource(
             if (isGold) R.drawable.bg_music_glow_circle_gold else R.drawable.bg_music_glow_circle
         )

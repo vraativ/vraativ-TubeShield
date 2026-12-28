@@ -1853,18 +1853,18 @@
         return state.cachedPlayer;
     }
 
-    function isAdPlaying() {
+    function isAdClassActive() {
         var player = getPlayerElement();
-        if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) {
-            return true;
-        }
-        if (player && player.querySelector('.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-preview-container, .ytp-ad-simple-ad-badge')) {
-            return true;
-        }
-        if (document.querySelector('ytm-player-ad-overlay')) {
-            return true;
-        }
-        return false;
+        return !!(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
+    }
+
+    function hasVisibleAdOverlay() {
+        var player = getPlayerElement();
+        var overlay = (player && player.querySelector('.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-preview-container, .ytp-ad-simple-ad-badge')) ||
+            document.querySelector('ytm-player-ad-overlay');
+        if (!overlay || !overlay.isConnected) return false;
+        var style = window.getComputedStyle(overlay);
+        return !!(style && style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0');
     }
 
     function clickMatchingButton(selectors) {
@@ -1898,9 +1898,15 @@
             }
 
             var video = getMainVideo();
-            var adNow = isAdPlaying();
+            var adClassNow = isAdClassActive();
+            var adOverlayNow = !adClassNow && hasVisibleAdOverlay();
 
-            if (adNow) {
+            if (adOverlayNow) {
+                // Only click skip buttons on overlay-only states so a stale DOM badge can never jump a real video to the end.
+                clickMatchingButton(SKIP_BUTTON_SELECTORS);
+            }
+
+            if (adClassNow) {
                 if (!state.adActive) {
                     state.adActive = true;
                     state.adStartMs = Date.now();
@@ -1914,7 +1920,7 @@
                 // 1. Try clicking skip button immediately
                 clickMatchingButton(SKIP_BUTTON_SELECTORS);
 
-                // 2. Mute, accelerate, and seek to end of ad stream
+                // 2. Mute, accelerate, and seek to end of confirmed ad stream
                 if (video) {
                     if (isFinite(video.duration) && video.duration > 0 && video.duration < 300) {
                         state.adEstimatedDuration = Math.max(state.adEstimatedDuration, video.duration);
