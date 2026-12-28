@@ -192,7 +192,7 @@
                 window.__tubeShieldDeepJsonStrip = true;
             }
 
-            var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'];
+            var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams', 'adBreakParams'];
 
             function isDeepJsonStripEnabled() {
                 if (window.__tubeShieldState &&
@@ -217,6 +217,11 @@
                             delete obj[key];
                             stripped = true;
                         }
+                    }
+                }
+                if (obj.playerResponse && typeof obj.playerResponse === 'object' && obj.playerResponse !== obj) {
+                    if (stripAdFieldsEarly(obj.playerResponse)) {
+                        stripped = true;
                     }
                 }
                 return stripped;
@@ -531,11 +536,15 @@
                                     var newHeaders = new Headers(response.headers);
                                     newHeaders.delete('content-length');
                                     newHeaders.delete('content-encoding');
-                                    return new Response(bodyStr, {
+                                    var rewritten = new Response(bodyStr, {
                                         status: response.status,
                                         statusText: response.statusText,
                                         headers: newHeaders
                                     });
+                                    if (response.url) {
+                                        try { Object.defineProperty(rewritten, 'url', { value: response.url }); } catch (_u) {}
+                                    }
+                                    return rewritten;
                                 }
                                 return response;
                             }).catch(function () {

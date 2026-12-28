@@ -8,7 +8,8 @@ import java.util.Locale
 data class BlockDecision(
     val blocked: Boolean,
     val reason: String = "",
-    val isJsonResponse: Boolean = false
+    val isJsonResponse: Boolean = false,
+    val failFastStatus: Int = 204
 )
 
 /**
@@ -133,10 +134,11 @@ object AdBlockEngine {
             }
         }
 
-        // 4. GoogleVideo ad-tagged playback URLs only (leave normal streams untouched)
+        // 4. GoogleVideo ad-tagged playback URLs only (leave normal streams untouched).
+        // Return 404 instead of 204 so Chromium/YouTube's ad decoder fails fast instead of stalling ~10s.
         if (host.endsWith(".googlevideo.com") || host == "googlevideo.com") {
             if (query.contains("adformat=") || query.contains("adformat%3d")) {
-                return BlockDecision(true, "googlevideo (ad stream)")
+                return BlockDecision(true, "googlevideo (ad stream)", failFastStatus = 404)
             }
         }
 
@@ -173,7 +175,7 @@ object AdBlockEngine {
         return isYouTubeHost(host) || host == "youtu.be"
     }
 
-    fun createEmptyResponse(isJson: Boolean = false): WebResourceResponse {
+    fun createEmptyResponse(isJson: Boolean = false, statusCode: Int = 204): WebResourceResponse {
         if (isJson) {
             return WebResourceResponse(
                 "application/json",
@@ -187,11 +189,13 @@ object AdBlockEngine {
                 ByteArrayInputStream("{}".toByteArray(Charsets.UTF_8))
             )
         }
+        val code = if (statusCode == 404) 404 else 204
+        val reason = if (code == 404) "Not Found" else "No Content"
         return WebResourceResponse(
             "text/plain",
             "UTF-8",
-            204,
-            "No Content",
+            code,
+            reason,
             mapOf(
                 "Cache-Control" to "no-store",
                 "Access-Control-Allow-Origin" to "*"

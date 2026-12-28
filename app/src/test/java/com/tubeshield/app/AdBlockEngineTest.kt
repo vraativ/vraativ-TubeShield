@@ -33,9 +33,9 @@ class AdBlockEngineTest {
 
     @Test
     fun blocksOnlyAdTaggedGoogleVideoStreams() {
-        assertTrue(
-            AdBlockEngine.evaluateUrl("https://rr1---sn.googlevideo.com/videoplayback?expire=123&adformat=15_2_1").blocked
-        )
+        val adStream = AdBlockEngine.evaluateUrl("https://rr1---sn.googlevideo.com/videoplayback?expire=123&adformat=15_2_1")
+        assertTrue(adStream.blocked)
+        org.junit.Assert.assertEquals(404, adStream.failFastStatus)
         assertFalse(
             AdBlockEngine.evaluateUrl("https://rr1---sn.googlevideo.com/videoplayback?expire=123&itag=22&mime=video/mp4").blocked
         )

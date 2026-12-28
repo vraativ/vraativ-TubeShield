@@ -111,6 +111,11 @@ class MainActivity :
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private val defaultBlackPoster: Bitmap by lazy {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLACK)
+        }
+    }
     @Volatile
     private var isVideoPlaying: Boolean = false
     @Volatile
@@ -1371,7 +1376,7 @@ class MainActivity :
                     if (decision.blocked) {
                         prefsManager.recordNetworkBlock(decision.reason)
                         scheduleBadgeUpdate()
-                        return AdBlockEngine.createEmptyResponse(decision.isJsonResponse)
+                        return AdBlockEngine.createEmptyResponse(decision.isJsonResponse, decision.failFastStatus)
                     }
                 }
                 return super.shouldInterceptRequest(view, request)
@@ -1441,6 +1446,10 @@ class MainActivity :
         }
 
         wv.webChromeClient = object : WebChromeClient() {
+            override fun getDefaultVideoPoster(): Bitmap {
+                return defaultBlackPoster
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 super.onProgressChanged(view, newProgress)
                 MotionHelper.animateProgress(binding.progressBar, newProgress, currentSettings.animationsEnabled)

@@ -1567,7 +1567,7 @@
     }
 
     // ---- Deep Player JSON Ad Stripping ----
-    var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'];
+    var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams', 'adBreakParams'];
 
     function stripAdFields(obj) {
         if (!obj || typeof obj !== 'object') return false;
@@ -1582,6 +1582,11 @@
                     delete obj[key];
                     stripped = true;
                 }
+            }
+        }
+        if (obj.playerResponse && typeof obj.playerResponse === 'object' && obj.playerResponse !== obj) {
+            if (stripAdFields(obj.playerResponse)) {
+                stripped = true;
             }
         }
         return stripped;
@@ -1972,6 +1977,20 @@
                         try {
                             video.currentTime = Math.max(0, video.duration - 0.1);
                         } catch (_e3) {}
+                    } else if (!isFinite(video.duration) && video.readyState === 0) {
+                        // Blocked ad stream stuck at NaN duration / readyState 0 — break out fast instead of ~10s timeout
+                        var nowAd = Date.now();
+                        if ((nowAd - (state.adStartMs || 0)) >= 600 &&
+                            (nowAd - (state.lastStuckAdKickMs || 0)) >= 1200) {
+                            state.lastStuckAdKickMs = nowAd;
+                            var activeP = getPlayerElement();
+                            if (activeP && typeof activeP.skipAd === 'function') {
+                                try { activeP.skipAd(); } catch (_e4) {}
+                            }
+                            try {
+                                video.dispatchEvent(new Event('ended'));
+                            } catch (_e5) {}
+                        }
                     }
                 }
             } else if (state.adActive) {
@@ -2371,10 +2390,16 @@
             }
         };
 
+        var onStreamSwap = function () {
+            state.autoKickVideoId = '';
+        };
+
         video.addEventListener('play', onPlay);
         video.addEventListener('playing', onPlay);
         video.addEventListener('pause', onPause);
         video.addEventListener('ended', onEnded);
+        video.addEventListener('emptied', onStreamSwap);
+        video.addEventListener('loadstart', onStreamSwap);
         video.addEventListener('durationchange', onAdReady);
         video.addEventListener('canplay', function () {
             onAdReady();
@@ -2396,6 +2421,7 @@
             !state.userPaused &&
             state.currentVideoId &&
             video &&
+            (video.currentSrc || video.src) &&
             video.paused &&
             !video.ended &&
             video.readyState >= 2 &&
