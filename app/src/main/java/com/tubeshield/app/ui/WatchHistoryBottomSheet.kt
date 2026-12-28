@@ -26,6 +26,7 @@ import com.tubeshield.app.data.WatchHistoryItem
 import com.tubeshield.app.data.WatchHistoryStore
 import com.tubeshield.app.databinding.BottomSheetWatchHistoryBinding
 import com.tubeshield.app.databinding.ItemWatchHistoryBinding
+import com.tubeshield.app.theme.ThemeEngine
 
 /**
  * Full-featured local Watch History bottom sheet.
@@ -122,7 +123,7 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
         binding.btnClearHistory.setOnClickListener { v ->
             MotionHelper.tickHaptic(v, prefsManager.getSettings().hapticsEnabled)
             if (::historyStore.isInitialized && historyStore.getCount() == 0) return@setOnClickListener
-            MaterialAlertDialogBuilder(requireContext())
+            val builder = MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.history_clear_confirm_title)
                 .setMessage(R.string.history_clear_confirm_message)
                 .setNegativeButton(R.string.cancel, null)
@@ -133,11 +134,12 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
                     callback?.onHistoryChanged()
                     refreshList()
                 }
-                .show()
+            ThemeEngine.showThemedDialog(builder, prefsManager.getSettings())
         }
 
         applyThemeStyling()
         refreshList()
+        MotionHelper.animateModalEntrance(binding.historySheetRoot, settings.animationsEnabled)
     }
 
     override fun onStart() {
@@ -192,50 +194,35 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
     private fun applyThemeStyling() {
         val b = _binding ?: return
         val ctx = requireContext()
+        val settings = prefsManager.getSettings()
+        liquidGlassEnabled = settings.liquidGlassEnabled
+        darkModeEnabled = settings.darkModeEnabled
+        goldenThemeEnabled = settings.goldenThemeEnabled
+        val tokens = ThemeEngine.tokens(settings)
+
         val sheetContainer = (dialog as? BottomSheetDialog)
             ?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+        b.historySheetRoot.background = ThemeEngine.buildSheetDrawable(ctx, tokens, liquidGlassEnabled)
+        b.historySheetHandle.background = ThemeEngine.buildHandleDrawable(ctx, tokens)
+        sheetContainer?.setBackgroundColor(Color.TRANSPARENT)
+        ThemeEngine.applyDialogWindowEffects(dialog, tokens, liquidGlassEnabled)
 
-        when {
-            goldenThemeEnabled -> {
-                b.historySheetRoot.setBackgroundResource(R.drawable.bg_gold_sheet)
-                b.historySheetHandle.setBackgroundResource(R.drawable.bg_gold_handle)
-                sheetContainer?.setBackgroundColor(Color.TRANSPARENT)
-                dialog?.window?.apply {
-                    setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                    setDimAmount(0.55f)
-                }
-                b.btnClearHistory.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#18F5C542"))
-            }
-            liquidGlassEnabled -> {
-                val sheetBg = if (darkModeEnabled) R.drawable.bg_glass_sheet_dark else R.drawable.bg_glass_sheet_light
-                val handleBg = if (darkModeEnabled) R.drawable.bg_glass_handle_dark else R.drawable.bg_glass_handle_light
-                b.historySheetRoot.setBackgroundResource(sheetBg)
-                b.historySheetHandle.setBackgroundResource(handleBg)
-                sheetContainer?.setBackgroundColor(Color.TRANSPARENT)
-                dialog?.window?.apply {
-                    setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        attributes = attributes.apply { blurBehindRadius = 32 }
-                        setDimAmount(if (darkModeEnabled) 0.32f else 0.18f)
-                    } else {
-                        setDimAmount(if (darkModeEnabled) 0.45f else 0.28f)
-                    }
-                }
-                val glassBtnBg = if (darkModeEnabled) Color.parseColor("#24FFFFFF") else Color.parseColor("#88FFFFFF")
-                b.btnClearHistory.backgroundTintList = ColorStateList.valueOf(glassBtnBg)
-            }
-            else -> {
-                b.historySheetRoot.setBackgroundColor(ContextCompat.getColor(ctx, R.color.bg_sheet))
-                b.historySheetHandle.setBackgroundResource(R.drawable.bg_sheet_handle)
-                if (originalSheetBg != null) {
-                    sheetContainer?.background = originalSheetBg
-                }
-            }
-        }
+        // Header & typography
+        LiquidGlassHelper.applyTokensRecursively(b.historySheetRoot, tokens)
+        b.tvHistorySubtitle.setTextColor(tokens.textMuted)
+        b.tvEmptyHistoryTitle.setTextColor(tokens.textPrimary)
+        b.tvEmptyHistoryDesc.setTextColor(tokens.textMuted)
+        ThemeEngine.styleOutlinedButton(b.btnClearHistory, tokens, liquidGlassEnabled, danger = true)
+        ThemeEngine.styleTextInput(b.tilHistorySearch, tokens)
+
+        // Tint leading header icon & empty state icon
+        val headerRow = b.historySheetRoot.getChildAt(1) as? ViewGroup
+        (headerRow?.getChildAt(0) as? android.widget.ImageView)?.imageTintList = ColorStateList.valueOf(tokens.accent)
+        (b.emptyHistoryState.getChildAt(0) as? android.widget.ImageView)?.imageTintList = ColorStateList.valueOf(tokens.textMuted)
+
         LiquidGlassHelper.attachStarsToDialog(
             dialog = dialog,
-            active = liquidGlassEnabled && prefsManager.getSettings().goldenStarsEnabled,
+            active = liquidGlassEnabled && settings.goldenStarsEnabled,
             isDark = darkModeEnabled,
             goldTheme = goldenThemeEnabled
         )
@@ -292,19 +279,16 @@ class WatchHistoryBottomSheet : BottomSheetDialogFragment() {
                 onItemClick: (WatchHistoryItem) -> Unit,
                 onRemoveClick: (WatchHistoryItem) -> Unit
             ) {
-                val cardBg = when {
-                    goldTheme -> R.drawable.bg_gold_card
-                    liquidGlass && isDark -> R.drawable.bg_glass_card_dark
-                    liquidGlass && !isDark -> R.drawable.bg_glass_card_light
-                    else -> R.drawable.bg_card_rounded
-                }
-                b.historyItemRoot.setBackgroundResource(cardBg)
+                val ctx = b.root.context
+                val tokens = ThemeEngine.tokens(darkModeEnabled = isDark, goldenThemeEnabled = goldTheme)
+                b.historyItemRoot.background = ThemeEngine.buildCardDrawable(ctx, tokens, liquidGlass)
                 b.thumbContainer.clipToOutline = true
                 b.tvHistoryTitle.text = item.title
-                b.tvResumeHint.setTextColor(
-                    if (goldTheme) LiquidGlassHelper.GOLD_ACCENT
-                    else ContextCompat.getColor(b.root.context, R.color.shield_active)
-                )
+                b.tvHistoryTitle.setTextColor(tokens.textPrimary)
+                b.tvHistoryMeta.setTextColor(tokens.textMuted)
+                b.tvResumeHint.setTextColor(tokens.accent)
+                b.btnRemoveItem.imageTintList = ColorStateList.valueOf(tokens.textMuted)
+                b.pbWatchProgress.progressTintList = ColorStateList.valueOf(tokens.accent)
 
                 val relTime = WatchHistoryHelper.formatRelativeTime(item.watchedAtMs)
                 val metaParts = ArrayList<String>(2)

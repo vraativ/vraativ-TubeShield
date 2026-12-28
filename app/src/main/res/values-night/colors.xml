@@ -1,29 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark Mode palette (used when night mode is active) -->
-    <color name="bg_primary">#0F0F0F</color>
-    <color name="bg_topbar">#141416</color>
-    <color name="bg_sheet">#161618</color>
-    <color name="bg_card">#222225</color>
-    <color name="stroke_subtle">#2F2F35</color>
-    <color name="sheet_handle">#3F3F46</color>
+    <!-- TubeShield Dark Theme Palette (Modern & Sophisticated) -->
+    <color name="bg_primary">#11151E</color>
+    <color name="bg_topbar">#151B26</color>
+    <color name="bg_sheet">#1D2430</color>
+    <color name="bg_card">#1D2430</color>
+    <color name="bg_surface_secondary">#283345</color>
+    <color name="stroke_subtle">#354257</color>
+    <color name="sheet_handle">#3E4C63</color>
 
-    <color name="text_primary">#F4F4F5</color>
-    <color name="text_secondary">#A1A1AA</color>
-    <color name="text_muted">#71717A</color>
+    <color name="text_primary">#F4F6FA</color>
+    <color name="text_secondary">#AAB5C6</color>
+    <color name="text_muted">#8C99AE</color>
 
-    <color name="shield_active">#10B981</color>
-    <color name="shield_active_bg">#1A10B981</color>
-    <color name="shield_active_stroke">#4D10B981</color>
-    <color name="shield_paused">#71717A</color>
-    <color name="shield_paused_bg">#1F71717A</color>
-    <color name="shield_paused_stroke">#4D71717A</color>
-    <color name="counter_badge_text">#09110E</color>
+    <color name="shield_active">#668CB9</color>
+    <color name="shield_active_bg">#29668CB9</color>
+    <color name="shield_active_stroke">#6B668CB9</color>
+    <color name="shield_paused">#8C99AE</color>
+    <color name="shield_paused_bg">#248C99AE</color>
+    <color name="shield_paused_stroke">#528C99AE</color>
+    <color name="counter_badge_text">#0C1119</color>
 
-    <color name="accent_red">#FF4E45</color>
-    <color name="accent_amber">#F59E0B</color>
-    <color name="accent_blue">#3B82F6</color>
-    <color name="accent_emerald">#10B981</color>
+    <color name="accent_red">#E06C75</color>
+    <color name="accent_amber">#D9A45B</color>
+    <color name="accent_blue">#7CA3D1</color>
+    <color name="accent_emerald">#668CB9</color>
 
     <color name="ic_launcher_background">#080706</color>
 </resources>

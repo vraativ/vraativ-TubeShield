@@ -15,9 +15,12 @@ import android.widget.ProgressBar
  */
 object MotionHelper {
 
-    // Smooth iOS/Material-3-inspired spring-deceleration curves
+    // Smooth spring-deceleration curves
     private val smoothOut = PathInterpolator(0.22f, 1f, 0.36f, 1f)
-    private val crispSpring = PathInterpolator(0.18f, 0.9f, 0.28f, 1.18f)
+    private val crispSpring = PathInterpolator(0.18f, 0.9f, 0.28f, 1.14f)
+
+    private fun canAnimate(view: View, enabled: Boolean): Boolean =
+        enabled && !com.tubeshield.app.theme.ThemeEngine.isSystemReducedMotion(view.context)
 
     fun tickHaptic(view: View, enabled: Boolean) {
         if (!enabled) return
@@ -31,17 +34,21 @@ object MotionHelper {
         view: View,
         animationsEnabled: () -> Boolean,
         hapticsEnabled: () -> Boolean,
-        pressedScale: Float = 0.93f
+        pressedScale: Float = 0.95f,
+        pressedTranslationZDeltaDp: Float = 0f
     ) {
+        val baseTranslationZ = view.translationZ
+        val density = view.resources.displayMetrics.density
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (animationsEnabled()) {
+                    if (canAnimate(v, animationsEnabled())) {
                         v.animate().cancel()
                         v.animate()
                             .scaleX(pressedScale)
                             .scaleY(pressedScale)
-                            .setDuration(65L)
+                            .translationZ(baseTranslationZ + pressedTranslationZDeltaDp * density)
+                            .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_PRESS_DOWN_MS)
                             .setInterpolator(smoothOut)
                             .withLayer()
                             .start()
@@ -49,18 +56,20 @@ object MotionHelper {
                     tickHaptic(v, hapticsEnabled())
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (animationsEnabled()) {
+                    if (canAnimate(v, animationsEnabled())) {
                         v.animate().cancel()
                         v.animate()
                             .scaleX(1f)
                             .scaleY(1f)
-                            .setDuration(155L)
+                            .translationZ(baseTranslationZ)
+                            .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_PRESS_UP_MS)
                             .setInterpolator(crispSpring)
                             .withLayer()
                             .start()
                     } else {
                         v.scaleX = 1f
                         v.scaleY = 1f
+                        v.translationZ = baseTranslationZ
                     }
                 }
             }
@@ -68,12 +77,43 @@ object MotionHelper {
         }
     }
 
-    fun popBadge(view: View, enabled: Boolean) {
-        if (!enabled) return
+    fun animateThemeCrossfade(view: View, enabled: Boolean) {
+        if (!canAnimate(view, enabled)) return
+        view.animate().cancel()
+        view.alpha = 0.86f
+        view.animate()
+            .alpha(1f)
+            .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_THEME_SWAP_MS)
+            .setInterpolator(smoothOut)
+            .withLayer()
+            .start()
+    }
+
+    fun animateSwitchToggle(view: View, enabled: Boolean) {
+        if (!canAnimate(view, enabled)) return
         view.animate().cancel()
         view.animate()
-            .scaleX(1.14f)
-            .scaleY(1.14f)
+            .scaleX(0.92f)
+            .scaleY(0.92f)
+            .setDuration(60L)
+            .setInterpolator(smoothOut)
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(140L)
+                    .setInterpolator(crispSpring)
+                    .start()
+            }
+            .start()
+    }
+
+    fun popBadge(view: View, enabled: Boolean) {
+        if (!canAnimate(view, enabled)) return
+        view.animate().cancel()
+        view.animate()
+            .scaleX(1.12f)
+            .scaleY(1.12f)
             .setDuration(75L)
             .setInterpolator(smoothOut)
             .withLayer()
@@ -92,7 +132,7 @@ object MotionHelper {
     fun animatePillVisibility(view: View, show: Boolean, enabled: Boolean) {
         val density = view.resources.displayMetrics.density
         view.animate().cancel()
-        if (!enabled) {
+        if (!canAnimate(view, enabled)) {
             view.alpha = if (show) 1f else 0f
             view.translationY = 0f
             view.scaleX = 1f
@@ -114,7 +154,7 @@ object MotionHelper {
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(165L)
+                .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_PILL_IN_MS)
                 .setInterpolator(crispSpring)
                 .withLayer()
                 .start()
@@ -124,7 +164,7 @@ object MotionHelper {
                 .translationY(-5f * density)
                 .scaleX(0.94f)
                 .scaleY(0.94f)
-                .setDuration(115L)
+                .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_PILL_OUT_MS)
                 .setInterpolator(smoothOut)
                 .withLayer()
                 .withEndAction { view.visibility = View.GONE }
@@ -134,7 +174,7 @@ object MotionHelper {
 
     fun animateProgress(bar: ProgressBar, targetProgress: Int, enabled: Boolean) {
         val clamped = targetProgress.coerceIn(0, 100)
-        if (!enabled) {
+        if (!canAnimate(bar, enabled)) {
             bar.animate().cancel()
             bar.alpha = 1f
             bar.progress = clamped
@@ -176,39 +216,72 @@ object MotionHelper {
         }
     }
 
+    /**
+     * Smooth 3D card entrance animation with gentle perspective tilt (rotationX) settling
+     * into place on a hardware layer for crisp 60/120 FPS performance.
+     */
     fun animateSheetEntrance(views: List<View>, enabled: Boolean) {
-        if (!enabled) {
+        val first = views.firstOrNull() ?: return
+        if (!canAnimate(first, enabled)) {
             views.forEach { v ->
                 v.animate().cancel()
                 v.alpha = 1f
                 v.translationX = 0f
                 v.translationY = 0f
+                v.rotationX = 0f
                 v.scaleX = 1f
                 v.scaleY = 1f
             }
             return
         }
-        val density = views.firstOrNull()?.resources?.displayMetrics?.density ?: 2f
+        val density = first.resources.displayMetrics.density
+        val cameraDist = 2800f * density
         views.forEachIndexed { idx, v ->
             v.animate().cancel()
-            val xOffset = if (idx % 2 == 0) -7f * density else 7f * density
+            v.cameraDistance = cameraDist
             v.alpha = 0f
-            v.translationX = xOffset
-            v.translationY = 16f * density
-            v.scaleX = 0.94f
-            v.scaleY = 0.94f
+            v.translationX = 0f
+            v.translationY = 14f * density
+            v.rotationX = 6f
+            v.scaleX = 0.96f
+            v.scaleY = 0.96f
             v.animate()
                 .alpha(1f)
-                .translationX(0f)
                 .translationY(0f)
+                .rotationX(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setStartDelay((idx * 22L).coerceAtMost(198L))
-                .setDuration(255L)
+                .setStartDelay((idx * 18L).coerceAtMost(180L))
+                .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_CARD_ENTRANCE_MS)
                 .setInterpolator(crispSpring)
                 .withLayer()
                 .start()
         }
+    }
+
+    fun animateModalEntrance(view: View, enabled: Boolean) {
+        if (!canAnimate(view, enabled)) {
+            view.alpha = 1f
+            view.translationY = 0f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            return
+        }
+        val density = view.resources.displayMetrics.density
+        view.animate().cancel()
+        view.alpha = 0f
+        view.translationY = 18f * density
+        view.scaleX = 0.97f
+        view.scaleY = 0.97f
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(com.tubeshield.app.theme.DesignSystem.ANIM_MODAL_ENTRANCE_MS)
+            .setInterpolator(smoothOut)
+            .withLayer()
+            .start()
     }
 
     fun startGlowPulse(view: View, enabled: Boolean) {
