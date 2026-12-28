@@ -626,10 +626,7 @@ class MainActivity :
             updateMusicToggleTints()
             updateAudioEqualizerUi(audioOnlyPlayer.isPlaying)
         }
-        MotionHelper.startLogoFloatMotion(
-            binding.ivShieldIcon,
-            currentSettings.masterEnabled && currentSettings.animationsEnabled
-        )
+        MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
         updateDataMetersUi()
     }
 
@@ -1287,6 +1284,9 @@ class MainActivity :
                 safeBrowsingEnabled = true
             }
             cacheMode = WebSettings.LOAD_DEFAULT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                offscreenPreRaster = true
+            }
             // Standard mobile Chrome user-agent without "wv" marker for full YouTube features
             userAgentString = buildCleanMobileUserAgent(userAgentString)
         }
@@ -1893,29 +1893,14 @@ class MainActivity :
     }
 
     private fun enableHighRefreshRate() {
-        try {
-            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay
-            } ?: return
+        com.tubeshield.app.ui.DisplayRefreshHelper.applyMaxRefreshRate(this)
+    }
 
-            val currentMode = activeDisplay.mode
-            val bestMode = activeDisplay.supportedModes
-                .filter {
-                    it.physicalWidth == currentMode.physicalWidth &&
-                        it.physicalHeight == currentMode.physicalHeight
-                }
-                .maxByOrNull { it.refreshRate }
-                ?: return
-
-            if (window.attributes.preferredDisplayModeId != bestMode.modeId) {
-                window.attributes = window.attributes.apply {
-                    preferredDisplayModeId = bestMode.modeId
-                }
-            }
-        } catch (_: Exception) {}
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableHighRefreshRate()
+        }
     }
 
     private fun syncYouTubePrefThemeCookie(isDark: Boolean) {
@@ -2449,10 +2434,7 @@ class MainActivity :
         }
 
         updateShortsQualityPill(isShortsPage)
-        MotionHelper.startLogoFloatMotion(
-            binding.ivShieldIcon,
-            settings.masterEnabled && settings.animationsEnabled
-        )
+        MotionHelper.stopLogoFloatMotion(binding.ivShieldIcon)
         updateWebViewKeepAlive()
         pushConfigToWebView()
 

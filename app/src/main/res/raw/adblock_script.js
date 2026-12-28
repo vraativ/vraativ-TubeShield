@@ -2403,12 +2403,13 @@
         }
     }
 
-    // ---- Browse Feed Scroll Position Memory ----
+    // ---- Browse Feed Scroll Position Memory (Anchor-Card Tuned, Zero-Jump) ----
     var SCROLL_MEMORY_KEY = '__tsScrollMemory';
     var SCROLL_MEMORY_MAX_ENTRIES = 25;
     var SCROLL_MEMORY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
     var SCROLL_RESTORE_MIN_Y = 80;
-    var SCROLL_RESTORE_DELAYS = [0, 70, 160, 290, 450, 680, 1000, 1400, 1900];
+    var SCROLL_RESTORE_DELAYS = [0, 60, 140, 260, 420, 650, 950, 1300];
+    var VIDEO_CARD_CONTAINER_SELECTOR = 'ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-rich-item-renderer, ytm-media-item';
 
     function isWatchOrShortsUrl(urlStr) {
         try {
@@ -2465,6 +2466,59 @@
         return Math.max(0, totalH - viewH);
     }
 
+    function captureAnchorFromElement(el) {
+        if (!el || typeof el.closest !== 'function') return null;
+        var link = el.matches && el.matches('a[href*="/watch"], a[href*="/shorts/"], a[href*="/live/"]')
+            ? el
+            : el.closest('a[href*="/watch"], a[href*="/shorts/"], a[href*="/live/"]');
+        var card = el.closest(VIDEO_CARD_CONTAINER_SELECTOR) || link;
+        if (!link && card && typeof card.querySelector === 'function') {
+            link = card.querySelector('a[href*="/watch"], a[href*="/shorts/"], a[href*="/live/"]');
+        }
+        if (!link) return null;
+        var href = '';
+        try {
+            href = link.getAttribute('href') || link.href || '';
+        } catch (_e) {
+            return null;
+        }
+        if (!href) return null;
+        var absUrl = '';
+        try {
+            absUrl = new URL(href, window.location.href).href;
+        } catch (_e) {
+            return null;
+        }
+        var vid = extractVideoId(absUrl);
+        if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+        var rectEl = card || link;
+        if (!rectEl || typeof rectEl.getBoundingClientRect !== 'function') return null;
+        var rect = rectEl.getBoundingClientRect();
+        if (!rect || !isFinite(rect.top)) return null;
+        return { videoId: vid, offsetTop: Math.round(rect.top) };
+    }
+
+    function findAnchorTargetY(anchor) {
+        if (!anchor || !anchor.videoId || !/^[A-Za-z0-9_-]{11}$/.test(anchor.videoId)) return null;
+        var link = null;
+        try {
+            link = document.querySelector(
+                'a[href*="v=' + anchor.videoId + '"], ' +
+                'a[href*="/shorts/' + anchor.videoId + '"], ' +
+                'a[href*="/live/' + anchor.videoId + '"]'
+            );
+        } catch (_e) {
+            return null;
+        }
+        if (!link) return null;
+        var card = (typeof link.closest === 'function' ? link.closest(VIDEO_CARD_CONTAINER_SELECTOR) : null) || link;
+        if (!card || typeof card.getBoundingClientRect !== 'function') return null;
+        var rect = card.getBoundingClientRect();
+        if (!rect || !isFinite(rect.top) || (rect.width === 0 && rect.height === 0)) return null;
+        var offsetTop = isFinite(anchor.offsetTop) ? anchor.offsetTop : 120;
+        return Math.max(0, Math.round(readCurrentScrollY() + rect.top - offsetTop));
+    }
+
     function loadScrollMemory() {
         if (state.scrollMemoryLoaded) return;
         state.scrollMemoryLoaded = true;
@@ -2483,7 +2537,15 @@
                 if (item && typeof item === 'object' && isFinite(item.y) && item.y >= 0) {
                     var ts = isFinite(item.ts) ? item.ts : 0;
                     if (ts > 0 && (now - ts) <= SCROLL_MEMORY_MAX_AGE_MS) {
-                        cleaned[k] = { y: Math.round(item.y), ts: ts };
+                        var rec = { y: Math.round(item.y), ts: ts };
+                        if (item.anchor && typeof item.anchor.videoId === 'string' &&
+                            /^[A-Za-z0-9_-]{11}$/.test(item.anchor.videoId)) {
+                            rec.anchor = {
+                                videoId: item.anchor.videoId,
+                                offsetTop: isFinite(item.anchor.offsetTop) ? Math.round(item.anchor.offsetTop) : 120
+                            };
+                        }
+                        cleaned[k] = rec;
                     }
                 }
             }
@@ -2512,21 +2574,27 @@
         });
     }
 
-    function saveBrowseScroll(forceKey, explicitY, forceAllowZero) {
+    function saveBrowseScroll(forceKey, explicitY, forceAllowZero, anchorObj) {
         loadScrollMemory();
-        var key = (typeof forceKey === 'string' && forceKey) ? forceKey : getBrowseScrollKey(window.location.href);
+        var key = (typeof forceKey === 'string' && forceKey) ? forceKey : (state.lastBrowseKey || getBrowseScrollKey(window.location.href));
         if (!key || state.scrollRestoring) return;
         var y = Math.max(0, Math.round(explicitY !== undefined ? explicitY : readCurrentScrollY()));
         var now = Date.now();
         var prev = state.savedScrollByKey[key];
         if (!forceAllowZero && prev && prev.y > 100 && y <= 60) {
             var leavingRecent = (now - (state.navLeavingAtMs || 0)) < 1500;
-            var restoringRecent = !state.userScrolledSinceRestore && (now - (state.lastRestoreStartedMs || 0)) < 2500;
+            var restoringRecent = !state.userScrolledSinceRestore && (now - (state.lastRestoreStartedMs || 0)) < 1800;
             if (leavingRecent || restoringRecent) {
                 return;
             }
         }
-        state.savedScrollByKey[key] = { y: y, ts: now };
+        var nextRec = { y: y, ts: now };
+        if (anchorObj && anchorObj.videoId) {
+            nextRec.anchor = anchorObj;
+        } else if (prev && prev.anchor && Math.abs(prev.y - y) < 80) {
+            nextRec.anchor = prev.anchor;
+        }
+        state.savedScrollByKey[key] = nextRec;
         state.lastBrowseKey = key;
         state.lastScrollSaveMs = now;
         persistScrollMemory();
@@ -2540,6 +2608,7 @@
         }
         state.scrollRestoreTimers = [];
         state.scrollRestoring = false;
+        state.scrollRestoreTargetKey = '';
     }
 
     function scrollWindowInstant(y) {
@@ -2553,46 +2622,67 @@
     function scheduleScrollRestore(targetKey) {
         loadScrollMemory();
         if (!targetKey) return;
+        // Avoid restarting timers when popstate + yt-navigate-finish + state-navigateend fire together
+        if (state.scrollRestoring && state.scrollRestoreTargetKey === targetKey) {
+            return;
+        }
         var entry = state.savedScrollByKey && state.savedScrollByKey[targetKey];
         if (!entry || !isFinite(entry.y) || entry.y < SCROLL_RESTORE_MIN_Y) return;
         if (entry.ts && (Date.now() - entry.ts) > SCROLL_MEMORY_MAX_AGE_MS) return;
 
         var targetY = Math.round(entry.y);
+        var anchor = entry.anchor || null;
         cancelScrollRestore();
         var token = state.scrollRestoreToken;
         state.scrollRestoring = true;
+        state.scrollRestoreTargetKey = targetKey;
         state.userScrolledSinceRestore = false;
         state.lastRestoreStartedMs = Date.now();
-        var settledCount = 0;
         var timers = [];
 
         for (var i = 0; i < SCROLL_RESTORE_DELAYS.length; i++) {
             (function (idx, delayMs) {
                 var tid = setTimeout(function () {
                     if (state.scrollRestoreToken !== token) return;
+                    if (state.lastBrowseKey && state.lastBrowseKey !== targetKey) {
+                        cancelScrollRestore();
+                        return;
+                    }
                     if (getBrowseScrollKey(window.location.href) !== targetKey) {
                         cancelScrollRestore();
                         return;
                     }
-                    var maxScroll = getMaxScrollY();
-                    if (maxScroll >= Math.min(targetY, 120)) {
-                        var curY = readCurrentScrollY();
-                        if (Math.abs(curY - targetY) <= 48 && maxScroll >= targetY - 48) {
-                            settledCount++;
-                            if (settledCount >= 2 && delayMs >= 450) {
-                                cancelScrollRestore();
-                                return;
+
+                    var curY = readCurrentScrollY();
+                    var isLastTick = (idx === SCROLL_RESTORE_DELAYS.length - 1);
+
+                    // 1. Best case: exact tapped video card is in DOM — align once to its pixel offset
+                    if (anchor) {
+                        var anchorY = findAnchorTargetY(anchor);
+                        if (anchorY !== null) {
+                            if (Math.abs(curY - anchorY) > 48) {
+                                scrollWindowInstant(anchorY);
                             }
-                        } else {
-                            settledCount = 0;
-                        }
-                        if (Math.abs(curY - targetY) > 12) {
-                            scrollWindowInstant(Math.min(targetY, maxScroll));
+                            cancelScrollRestore();
+                            return;
                         }
                     }
-                    if (idx === SCROLL_RESTORE_DELAYS.length - 1) {
-                        state.scrollRestoring = false;
-                        state.scrollRestoreTimers = [];
+
+                    // 2. If browser/YouTube already placed us very close to targetY, do nothing (zero jump)
+                    if (Math.abs(curY - targetY) <= 120) {
+                        cancelScrollRestore();
+                        return;
+                    }
+
+                    // 3. Wait quietly until full page height is ready (no stepwise jumps 600 -> 1200 -> 2000!)
+                    var maxScroll = getMaxScrollY();
+                    if (maxScroll >= targetY - 120 || isLastTick) {
+                        var destY = Math.min(targetY, maxScroll);
+                        if (destY >= SCROLL_RESTORE_MIN_Y && Math.abs(curY - destY) > 48) {
+                            scrollWindowInstant(destY);
+                        }
+                        cancelScrollRestore();
+                        return;
                     }
                 }, delayMs);
                 timers.push(tid);
@@ -2610,7 +2700,7 @@
             if (typeof explicitKey === 'string' && explicitKey) {
                 delete state.savedScrollByKey[explicitKey];
             } else {
-                var curKey = getBrowseScrollKey(window.location.href);
+                var curKey = state.lastBrowseKey || getBrowseScrollKey(window.location.href);
                 if (curKey) delete state.savedScrollByKey[curKey];
             }
             persistScrollMemory();
@@ -2645,11 +2735,12 @@
 
             state.lastTrackedUrl = newUrl;
             state.lastWasWatchPage = isNowWatch;
+            state.lastBrowseKey = newKey || '';
 
             if (isNowWatch) {
                 cancelScrollRestore();
                 setTimeout(handleVideoAds, 30);
-            } else if (newKey && (wasWatch || source === 'popstate' || source === 'pageshow')) {
+            } else if (newKey && (wasWatch || source === 'popstate')) {
                 scheduleScrollRestore(newKey);
             }
 
@@ -2740,17 +2831,25 @@
                             state.revealObserver.unobserve(el);
                         }
                     }
-                }, { rootMargin: '80px 0px', threshold: 0.01 });
+                }, { rootMargin: '120px 0px', threshold: 0.01 });
             }
 
+            var skipHide = !!(state.scrollRestoring || (Date.now() - (state.lastRestoreStartedMs || 0)) < 800);
             var vh = window.innerHeight || 800;
             var cards = document.querySelectorAll('ytm-video-with-context-renderer:not([data-ts-revealed]), ytm-compact-video-renderer:not([data-ts-revealed])');
+            if (cards.length === 0) return;
+
+            // Read phase first (zero interleaved layout reflows at 120Hz)
+            var isVisible = new Array(cards.length);
+            for (var r = 0; r < cards.length; r++) {
+                isVisible[r] = skipHide || (cards[r].getBoundingClientRect().top < vh + 60);
+            }
+
+            // Write phase second
             for (var j = 0; j < cards.length; j++) {
                 var card = cards[j];
                 card.setAttribute('data-ts-revealed', '1');
-                var rect = card.getBoundingClientRect();
-                // Reveal already-visible cards immediately so above-the-fold never flashes
-                if (rect.top < vh + 40) {
+                if (isVisible[j]) {
                     card.classList.add('ts-reveal-in');
                 } else {
                     card.classList.add('ts-reveal-pending');
@@ -2781,7 +2880,9 @@
     function mutationLooksAdRelated(mutations) {
         var menuAppeared = false;
         var adRelated = false;
-        for (var i = 0; i < mutations.length; i++) {
+        var limit = Math.min(mutations.length, state.lastWasWatchPage ? mutations.length : 60);
+        for (var i = 0; i < limit; i++) {
+            if (adRelated && menuAppeared) break;
             var m = mutations[i];
             if (m.type === 'attributes') {
                 var t = m.target;
@@ -2793,7 +2894,7 @@
                     adRelated = true;
                 }
             } else if (m.addedNodes && m.addedNodes.length > 0) {
-                for (var j = 0; j < m.addedNodes.length; j++) {
+                for (var j = 0; j < m.addedNodes.length && j < 32; j++) {
                     var node = m.addedNodes[j];
                     if (!node || node.nodeType !== 1) continue;
                     var tag = (node.tagName || '').toLowerCase();
@@ -2816,29 +2917,19 @@
     function startWatchers() {
         if (!state.scrollHookInstalled) {
             state.scrollHookInstalled = true;
+            // Ultra-lightweight scroll listener for locked 60/90/120Hz (zero URL parse / JSON / storage I/O mid-scroll)
             var markScroll = function () {
                 state.lastScrollMs = Date.now();
-                if (!state.scrollRestoring) {
-                    var curKey = getBrowseScrollKey(window.location.href);
-                    if (curKey) {
-                        var now = Date.now();
-                        if ((now - (state.lastScrollSaveMs || 0)) >= 400) {
-                            saveBrowseScroll(curKey, readCurrentScrollY(), !!state.userScrolledSinceRestore);
-                        }
-                        if (state.lastScrollSaveTimer) {
-                            clearTimeout(state.lastScrollSaveTimer);
-                        }
-                        state.lastScrollSaveTimer = setTimeout(function () {
-                            state.lastScrollSaveTimer = null;
-                            if (!state.scrollRestoring) {
-                                var k = getBrowseScrollKey(window.location.href);
-                                if (k) {
-                                    saveBrowseScroll(k, readCurrentScrollY(), !!state.userScrolledSinceRestore);
-                                }
-                            }
-                        }, 150);
-                    }
+                if (state.scrollRestoring || !state.lastBrowseKey) return;
+                if (state.lastScrollSaveTimer) {
+                    clearTimeout(state.lastScrollSaveTimer);
                 }
+                state.lastScrollSaveTimer = setTimeout(function () {
+                    state.lastScrollSaveTimer = null;
+                    if (!state.scrollRestoring && state.lastBrowseKey) {
+                        saveBrowseScroll(state.lastBrowseKey, readCurrentScrollY(), !!state.userScrolledSinceRestore, null);
+                    }
+                }, 260);
             };
             var onUserScrollIntent = function () {
                 state.lastScrollMs = Date.now();
@@ -2848,22 +2939,22 @@
                 }
             };
             var onPointerDown = function (ev) {
-                var target = ev && ev.target;
-                if (!target || typeof target.closest !== 'function') return;
-                if (state.scrollRestoring && (Date.now() - (state.lastRestoreStartedMs || 0)) > 250) {
+                if (state.scrollRestoring) {
+                    state.userScrolledSinceRestore = true;
                     cancelScrollRestore();
                 }
-                var curKey = getBrowseScrollKey(window.location.href);
-                if (!curKey) return;
+                var target = ev && ev.target;
+                if (!target || typeof target.closest !== 'function') return;
+                if (!state.lastBrowseKey) return;
                 var videoLink = target.closest(
                     'a[href*="/watch"], a[href*="/shorts/"], a[href*="/live/"], ' +
-                    'ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-rich-item-renderer, ytm-media-item'
+                    VIDEO_CARD_CONTAINER_SELECTOR
                 );
                 if (videoLink) {
                     var y = readCurrentScrollY();
                     if (y > 0) {
                         state.navLeavingAtMs = Date.now();
-                        saveBrowseScroll(curKey, y, false);
+                        saveBrowseScroll(state.lastBrowseKey, y, false, captureAnchorFromElement(target));
                     }
                 }
             };
@@ -2885,14 +2976,14 @@
                         return;
                     }
                 }
-                var curKey = getBrowseScrollKey(window.location.href);
+                var curKey = state.lastBrowseKey || getBrowseScrollKey(window.location.href);
                 if (!curKey) return;
                 var videoLink = target.closest('a[href*="/watch"], a[href*="/shorts/"], a[href*="/live/"]');
                 if (videoLink) {
                     var y = readCurrentScrollY();
                     if (y > 0) {
                         state.navLeavingAtMs = Date.now();
-                        saveBrowseScroll(curKey, y, false);
+                        saveBrowseScroll(curKey, y, false, captureAnchorFromElement(videoLink));
                     }
                 }
             };
@@ -2985,6 +3076,7 @@
     loadScrollMemory();
     state.lastTrackedUrl = window.location.href;
     state.lastWasWatchPage = isWatchOrShortsUrl(window.location.href);
+    state.lastBrowseKey = getBrowseScrollKey(window.location.href) || '';
     installNavigationHooks();
     installVoiceSearchHook();
     syncShortsChromeMode();
@@ -2998,8 +3090,8 @@
         handleVideoAds();
     } else {
         safeCall(function () {
-            var curKey = getBrowseScrollKey(window.location.href);
-            if (!curKey) return;
+            var curKey = state.lastBrowseKey;
+            if (!curKey || readCurrentScrollY() > 60) return;
             var isBackForward = false;
             if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
                 var navEntries = performance.getEntriesByType('navigation');

@@ -53,6 +53,7 @@ import com.tubeshield.app.player.DataSaverHelper
 import com.tubeshield.app.player.NativeVolumeBooster
 import com.tubeshield.app.player.ShortsQualityHelper
 import com.tubeshield.app.service.BackgroundAudioService
+import com.tubeshield.app.ui.DisplayRefreshHelper
 import com.tubeshield.app.ui.LiquidGlassHelper
 import com.tubeshield.app.ui.MotionHelper
 import com.tubeshield.app.ui.ThumbnailLoader
@@ -162,6 +163,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
 
         binding = ActivityMusicModeBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        DisplayRefreshHelper.applyMaxRefreshRate(this)
         setupInsets()
 
         val initialBytes = readUidBytes()
@@ -226,6 +228,7 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
 
     override fun onResume() {
         super.onResume()
+        DisplayRefreshHelper.applyMaxRefreshRate(this)
         inBackground = false
         settings = prefsManager.getSettings()
         volumeBooster.apply(settings.volumeBoostPercent, active = true)
@@ -234,6 +237,13 @@ class MusicModeActivity : AppCompatActivity(), AudioOnlyPlayer.Listener {
         updatePlaybackVisuals(audioPlayer.isPlaying)
         mainHandler.removeCallbacks(dataTickRunnable)
         mainHandler.post(dataTickRunnable)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            DisplayRefreshHelper.applyMaxRefreshRate(this)
+        }
     }
 
     override fun onPause() {
