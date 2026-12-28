@@ -1173,6 +1173,9 @@
                     params.push('f6=' + desiredF6);
                     document.cookie = 'PREF=' + params.join('&') + '; domain=.youtube.com; path=/; secure; max-age=31536000';
                     setTimeout(function () {
+                        if (typeof window.__tubeShieldAllowFreshHome === 'function') {
+                            window.__tubeShieldAllowFreshHome();
+                        }
                         location.reload();
                     }, 80);
                 }
@@ -1408,7 +1411,7 @@
                     if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 }
             };
-            ['visibilitychange', 'webkitvisibilitychange', 'freeze', 'pagehide'].forEach(function (name) {
+            ['visibilitychange', 'webkitvisibilitychange', 'freeze'].forEach(function (name) {
                 document.addEventListener(name, blockIfBg, true);
                 window.addEventListener(name, blockIfBg, true);
             });
@@ -2931,11 +2934,21 @@
                     }
                 }, 260);
             };
-            var onUserScrollIntent = function () {
+            var pullStartY = -1;
+            var onUserScrollIntent = function (ev) {
                 state.lastScrollMs = Date.now();
                 state.userScrolledSinceRestore = true;
                 if (state.scrollRestoring) {
                     cancelScrollRestore();
+                }
+                if (pullStartY >= 0 && ev && ev.touches && ev.touches.length === 1 && state.lastBrowseKey === '/') {
+                    var delta = ev.touches[0].clientY - pullStartY;
+                    if (delta > 50 && readCurrentScrollY() <= 5) {
+                        pullStartY = -1;
+                        if (typeof window.__tubeShieldAllowFreshHome === 'function') {
+                            window.__tubeShieldAllowFreshHome();
+                        }
+                    }
                 }
             };
             var onPointerDown = function (ev) {
@@ -2943,6 +2956,9 @@
                     state.userScrolledSinceRestore = true;
                     cancelScrollRestore();
                 }
+                pullStartY = (ev && ev.touches && ev.touches.length === 1 && state.lastBrowseKey === '/' && readCurrentScrollY() <= 5)
+                    ? ev.touches[0].clientY
+                    : -1;
                 var target = ev && ev.target;
                 if (!target || typeof target.closest !== 'function') return;
                 if (!state.lastBrowseKey) return;
@@ -2965,6 +2981,9 @@
                     'ytm-topbar-logo-renderer, a.mobile-topbar-header-endpoint[href="/"], ytm-pivot-bar-item-renderer a[href="/"]'
                 );
                 if (homeLogo) {
+                    if (typeof window.__tubeShieldAllowFreshHome === 'function') {
+                        window.__tubeShieldAllowFreshHome();
+                    }
                     window.__tubeShieldClearScrollRestore('/');
                     return;
                 }
@@ -2972,6 +2991,9 @@
                 if (pivotTab) {
                     var tabLabel = (pivotTab.textContent || '').trim().toLowerCase();
                     if (tabLabel === 'home' || tabLabel === 'होम') {
+                        if (typeof window.__tubeShieldAllowFreshHome === 'function') {
+                            window.__tubeShieldAllowFreshHome();
+                        }
                         window.__tubeShieldClearScrollRestore('/');
                         return;
                     }

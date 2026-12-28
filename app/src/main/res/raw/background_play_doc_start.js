@@ -171,7 +171,7 @@
             if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         };
 
-        ['visibilitychange', 'webkitvisibilitychange', 'freeze', 'pagehide'].forEach(function (name) {
+        ['visibilitychange', 'webkitvisibilitychange', 'freeze'].forEach(function (name) {
             document.addEventListener(name, swallowVisibilityEvent, true);
             window.addEventListener(name, swallowVisibilityEvent, true);
         });
@@ -265,16 +265,239 @@
                 }
             } catch (_e) {}
 
+            // ---- Preserve Home feed across Back navigation from videos ----
+            var HOME_FEED_STORAGE_KEY = '__tsHomeFeedData';
+            var HOME_ALLOW_FRESH_KEY = '__tsHomeAllowFresh';
+            var HOME_FEED_MAX_AGE_MS = 30 * 60 * 1000;
+            var HOME_FEED_MAX_CHARS = 2200000;
+            var lastDocHref = window.location.href;
+
+            function isExactHomeUrl(urlStr) {
+                try {
+                    var u = new URL(urlStr || window.location.href, window.location.href);
+                    if (!/(^|\.)youtube\.com$/i.test(u.hostname)) return false;
+                    var p = u.pathname || '/';
+                    return (p === '/' || p === '') && !u.searchParams.get('search_query');
+                } catch (_e) {
+                    return false;
+                }
+            }
+
+            function isVideoRouteUrl(urlStr) {
+                try {
+                    var u = new URL(urlStr || window.location.href, window.location.href);
+                    return /\/watch\b/.test(u.pathname) ||
+                        /\/shorts(?:\/|$|\?)/.test(u.pathname) ||
+                        /\/live\//.test(u.pathname) ||
+                        /\/embed\//.test(u.pathname);
+                } catch (_e) {
+                    return false;
+                }
+            }
+
+            function isBrowseEndpointUrl(url) {
+                if (!url || typeof url !== 'string') return false;
+                return url.indexOf('/youtubei/v1/browse') !== -1;
+            }
+
+            function isRootHomeBrowseBody(bodyStr) {
+                if (!bodyStr || typeof bodyStr !== 'string') return false;
+                if (bodyStr.indexOf('FEwhat_to_watch') === -1) return false;
+                try {
+                    var parsed = JSON.parse(bodyStr);
+                    return !!(parsed &&
+                        parsed.browseId === 'FEwhat_to_watch' &&
+                        !parsed.continuation &&
+                        !parsed.params);
+                } catch (_e) {
+                    return false;
+                }
+            }
+
+            function readCachedHomeFeed() {
+                var now = Date.now();
+                if (window.__tubeShieldHomeFeedCache &&
+                    typeof window.__tubeShieldHomeFeedCache.body === 'string' &&
+                    window.__tubeShieldHomeFeedCache.body.length > 0 &&
+                    (now - (window.__tubeShieldHomeFeedCache.ts || 0)) <= HOME_FEED_MAX_AGE_MS) {
+                    return window.__tubeShieldHomeFeedCache.body;
+                }
+                try {
+                    if (typeof sessionStorage === 'undefined') return null;
+                    var raw = sessionStorage.getItem(HOME_FEED_STORAGE_KEY);
+                    if (!raw) return null;
+                    var parsed = JSON.parse(raw);
+                    if (parsed &&
+                        typeof parsed.body === 'string' &&
+                        parsed.body.length > 0 &&
+                        (now - (parsed.ts || 0)) <= HOME_FEED_MAX_AGE_MS) {
+                        window.__tubeShieldHomeFeedCache = { body: parsed.body, ts: parsed.ts };
+                        return parsed.body;
+                    }
+                } catch (_e) {}
+                return null;
+            }
+
+            function writeCachedHomeFeed(bodyStr) {
+                if (!bodyStr || typeof bodyStr !== 'string' || bodyStr.length > HOME_FEED_MAX_CHARS) return;
+                var entry = { body: bodyStr, ts: Date.now() };
+                window.__tubeShieldHomeFeedCache = entry;
+                try {
+                    if (typeof sessionStorage !== 'undefined') {
+                        sessionStorage.removeItem(HOME_ALLOW_FRESH_KEY);
+                        sessionStorage.setItem(HOME_FEED_STORAGE_KEY, JSON.stringify(entry));
+                    }
+                } catch (_e) {}
+            }
+
+            window.__tubeShieldAllowFreshHome = function () {
+                window.__tubeShieldProtectHomeFeedUntil = 0;
+                window.__tubeShieldHomeFeedCache = null;
+                try {
+                    if (typeof sessionStorage !== 'undefined') {
+                        sessionStorage.removeItem(HOME_FEED_STORAGE_KEY);
+                        sessionStorage.setItem(HOME_ALLOW_FRESH_KEY, '1');
+                    }
+                } catch (_e) {}
+            };
+
+            function isFreshHomeExplicitlyAllowed() {
+                try {
+                    return typeof sessionStorage !== 'undefined' &&
+                        sessionStorage.getItem(HOME_ALLOW_FRESH_KEY) === '1';
+                } catch (_e) {
+                    return false;
+                }
+            }
+
+            function shouldRestoreInitialHomeOnReload() {
+                if (!isExactHomeUrl(window.location.href)) return false;
+                if (isFreshHomeExplicitlyAllowed()) return false;
+                try {
+                    if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
+                        var navEntries = performance.getEntriesByType('navigation');
+                        if (navEntries && navEntries[0] && navEntries[0].type === 'back_forward') {
+                            return true;
+                        }
+                    }
+                    if (document.referrer && isVideoRouteUrl(document.referrer)) {
+                        return true;
+                    }
+                } catch (_e) {}
+                return false;
+            }
+
+            // Track navigation transitions before YouTube's own popstate listener runs
+            window.addEventListener('popstate', function () {
+                var newHref = window.location.href;
+                if (isVideoRouteUrl(lastDocHref) && isExactHomeUrl(newHref) && !isFreshHomeExplicitlyAllowed()) {
+                    window.__tubeShieldProtectHomeFeedUntil = Date.now() + 4500;
+                }
+                lastDocHref = newHref;
+            }, true);
+
+            try {
+                var origPushTrack = history.pushState;
+                var origReplaceTrack = history.replaceState;
+                history.pushState = function () {
+                    var r = origPushTrack.apply(this, arguments);
+                    lastDocHref = window.location.href;
+                    return r;
+                };
+                history.replaceState = function () {
+                    var r = origReplaceTrack.apply(this, arguments);
+                    lastDocHref = window.location.href;
+                    return r;
+                };
+            } catch (_e) {}
+
+            // Cache/restore ytInitialData on exact Home route (protects against full-page back reloads)
+            try {
+                var initDataDesc = Object.getOwnPropertyDescriptor(window, 'ytInitialData');
+                if (!initDataDesc || initDataDesc.configurable !== false) {
+                    var initialDataVal = window.ytInitialData;
+                    var applyInitialHomeCache = function (val) {
+                        if (!isExactHomeUrl(window.location.href)) return val;
+                        if (shouldRestoreInitialHomeOnReload()) {
+                            var cachedStr = readCachedHomeFeed();
+                            if (cachedStr) {
+                                try {
+                                    var cachedObj = JSON.parse(cachedStr);
+                                    if (cachedObj && cachedObj.contents) {
+                                        window.__tubeShieldProtectHomeFeedUntil = Date.now() + 4500;
+                                        return cachedObj;
+                                    }
+                                } catch (_e) {}
+                            }
+                        }
+                        if (val && typeof val === 'object' && val.contents) {
+                            try {
+                                writeCachedHomeFeed(JSON.stringify(val));
+                            } catch (_e) {}
+                        }
+                        return val;
+                    };
+                    if (initialDataVal && typeof initialDataVal === 'object') {
+                        initialDataVal = applyInitialHomeCache(initialDataVal);
+                    }
+                    Object.defineProperty(window, 'ytInitialData', {
+                        configurable: true,
+                        enumerable: true,
+                        get: function () {
+                            return initialDataVal;
+                        },
+                        set: function (val) {
+                            initialDataVal = (val && typeof val === 'object') ? applyInitialHomeCache(val) : val;
+                        }
+                    });
+                }
+            } catch (_e) {}
+
             // Hook window.fetch before YouTube caches a reference
             if (typeof window.fetch === 'function') {
                 var origFetch = window.fetch;
                 window.fetch = function () {
                     var args = arguments;
                     var reqUrl = '';
+                    var reqBodyStr = '';
                     try {
                         if (typeof args[0] === 'string') reqUrl = args[0];
                         else if (args[0] && typeof args[0].url === 'string') reqUrl = args[0].url;
+                        if (args[1] && typeof args[1].body === 'string') reqBodyStr = args[1].body;
                     } catch (_e) {}
+
+                    // Prevent Back-navigation auto-refresh of Home feed (FEwhat_to_watch, no continuation, no params)
+                    var isRootHomeReq = isBrowseEndpointUrl(reqUrl) && isRootHomeBrowseBody(reqBodyStr);
+                    if (isRootHomeReq) {
+                        var nowMs = Date.now();
+                        var protectedNow = nowMs < (window.__tubeShieldProtectHomeFeedUntil || 0);
+                        if (protectedNow && !isFreshHomeExplicitlyAllowed()) {
+                            var cachedHomeBody = readCachedHomeFeed();
+                            if (cachedHomeBody) {
+                                return Promise.resolve(new Response(cachedHomeBody, {
+                                    status: 200,
+                                    statusText: 'OK',
+                                    headers: new Headers({ 'content-type': 'application/json; charset=UTF-8' })
+                                }));
+                            }
+                        }
+                        var browsePromise = origFetch.apply(this, args);
+                        return browsePromise.then(function (response) {
+                            try {
+                                if (response && response.ok) {
+                                    var ct = (response.headers.get('content-type') || '').toLowerCase();
+                                    if (ct.indexOf('application/json') !== -1) {
+                                        response.clone().text().then(function (txt) {
+                                            if (txt && txt.indexOf('contents') !== -1) {
+                                                writeCachedHomeFeed(txt);
+                                            }
+                                        }).catch(function () {});
+                                    }
+                                }
+                            } catch (_e) {}
+                            return response;
+                        });
+                    }
 
                     var promise = origFetch.apply(this, args);
                     if (!shouldInspectPlayerUrlEarly(reqUrl)) {

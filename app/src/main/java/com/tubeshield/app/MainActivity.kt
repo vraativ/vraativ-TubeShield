@@ -774,11 +774,16 @@ class MainActivity :
             }
         }
         binding.btnReload.setOnClickListener {
+            binding.webView.evaluateJavascript(
+                "if (window.__tubeShieldAllowFreshHome) { window.__tubeShieldAllowFreshHome(); }",
+                null
+            )
             binding.webView.reload()
         }
         binding.btnHome.setOnClickListener {
             binding.webView.evaluateJavascript(
-                "if (window.__tubeShieldClearScrollRestore) { window.__tubeShieldClearScrollRestore('/'); }",
+                "if (window.__tubeShieldAllowFreshHome) { window.__tubeShieldAllowFreshHome(); } " +
+                    "if (window.__tubeShieldClearScrollRestore) { window.__tubeShieldClearScrollRestore('/'); }",
                 null
             )
             binding.webView.loadUrl(HOME_URL)
@@ -2400,6 +2405,10 @@ class MainActivity :
         if (themeChanged || goldChanged) {
             applyAppTheme(settings.darkModeEnabled)
             if (themeChanged) {
+                binding.webView.evaluateJavascript(
+                    "if (window.__tubeShieldAllowFreshHome) { window.__tubeShieldAllowFreshHome(); }",
+                    null
+                )
                 // Reload YouTube so the server sends the matching native Light/Dark stylesheet immediately.
                 binding.webView.reload()
             } else {
