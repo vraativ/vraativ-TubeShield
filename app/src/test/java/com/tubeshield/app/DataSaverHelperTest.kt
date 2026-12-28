@@ -186,5 +186,17 @@ class DataSaverHelperTest {
                 blockVideoOnly = true
             )
         )
+        assertFalse(
+            DataSaverHelper.shouldBlockForDataSaver(
+                rawUrl = "https://evilytimg.com/sb/dQw4w9WgXcQ/storyboard.jpg",
+                audioOnlyEnabled = true,
+                blockMediaStreams = false,
+                blockImages = true
+            )
+        )
+        assertEquals(
+            "https://m.youtube.com",
+            DataSaverHelper.buildSeekUrl("bad&evil=1", 42)
+        )
     }
 }

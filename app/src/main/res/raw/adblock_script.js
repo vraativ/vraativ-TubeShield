@@ -1135,7 +1135,7 @@
 
             // Detect if YouTube SSR served the wrong #c3-css theme (e.g. stale PREF=f6=400 cookie)
             // and do a single safe reload so YouTube renders its true native Light/Dark CSS.
-            if (document.body && typeof getComputedStyle === 'function' && /youtube\.com$/.test(location.hostname)) {
+            if (document.body && typeof getComputedStyle === 'function' && /(^|\.)youtube\.com$/i.test(location.hostname)) {
                 var bg = (getComputedStyle(root).backgroundColor || '').replace(/\s+/g, '');
                 var bodyBg = (getComputedStyle(document.body).backgroundColor || '').replace(/\s+/g, '');
                 var isRenderedDark = (bg === 'rgb(15,15,15)' || bg === 'rgb(0,0,0)' ||
@@ -1145,8 +1145,19 @@
                 var key = '__tsThemeReloaded_' + (isDark ? 'dark' : 'light');
                 if (mismatch && !sessionStorage.getItem(key)) {
                     sessionStorage.setItem(key, '1');
-                    // Ensure client-side PREF cookie also matches before reloading
-                    document.cookie = 'PREF=f6=' + (isDark ? '400' : '80000') + '; domain=.youtube.com; path=/; secure; max-age=31536000';
+                    // Preserve existing client-side PREF params while updating f6 theme bit
+                    var desiredF6 = isDark ? '400' : '80000';
+                    var prefMatch = (document.cookie || '').match(/(?:^|;\s*)PREF=([^;]*)/);
+                    var params = [];
+                    if (prefMatch && prefMatch[1]) {
+                        var parts = prefMatch[1].split('&');
+                        for (var pIdx = 0; pIdx < parts.length; pIdx++) {
+                            var part = parts[pIdx];
+                            if (part && part.indexOf('f6=') !== 0) params.push(part);
+                        }
+                    }
+                    params.push('f6=' + desiredF6);
+                    document.cookie = 'PREF=' + params.join('&') + '; domain=.youtube.com; path=/; secure; max-age=31536000';
                     setTimeout(function () {
                         location.reload();
                     }, 80);
@@ -1738,6 +1749,8 @@
 
             XMLHttpRequest.prototype.open = function (method, url) {
                 this.__tsUrl = typeof url === 'string' ? url : '';
+                this.__tsRawLen = -1;
+                this.__tsCachedText = null;
                 return origOpen.apply(this, arguments);
             };
 
@@ -1874,6 +1887,7 @@
             return;
         }
         if (!state.config.masterEnabled || !state.config.autoSkipAds) {
+            state.adActive = false;
             restoreVideoStateIfNeeded();
             return;
         }

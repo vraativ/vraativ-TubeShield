@@ -34,6 +34,8 @@ object AppUpdater {
     private const val UPDATES_DIR = "updates"
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 20_000
+    private const val MAX_METADATA_BYTES = 2 * 1024 * 1024
+    private const val MAX_APK_BYTES = 200L * 1024L * 1024L
 
     fun getCurrentVersionName(context: Context): String {
         return try {
@@ -60,7 +62,7 @@ object AppUpdater {
 
             when (val code = conn.responseCode) {
                 HttpURLConnection.HTTP_OK -> {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val body = readBoundedText(conn.inputStream, MAX_METADATA_BYTES)
                     val update = AppUpdateHelper.parseLatestReleaseJson(body, currentVersion)
                     if (update != null) {
                         UpdateCheckResult.Available(update)
@@ -97,7 +99,8 @@ object AppUpdater {
             return@withContext UpdateDownloadResult.Failure("Blocked untrusted update URL")
         }
 
-        val safeName = info.apkFileName.ifBlank { "TubeShield-${info.versionName}.apk" }
+        val rawSafeName = info.apkFileName.ifBlank { "TubeShield-${info.versionName}.apk" }
+        val safeName = if (rawSafeName.endsWith(".apk", ignoreCase = true)) rawSafeName else "$rawSafeName.apk"
         val targetFile = File(dir, safeName)
         if (!targetFile.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
             return@withContext UpdateDownloadResult.Failure("Invalid update file path")
@@ -142,6 +145,9 @@ object AppUpdater {
             }
 
             val total = if (activeConn.contentLengthLong > 0L) activeConn.contentLengthLong else info.apkSizeBytes
+            if (total > MAX_APK_BYTES) {
+                return@withContext UpdateDownloadResult.Failure("Update APK exceeds maximum allowed size")
+            }
             var downloaded = 0L
             var lastEmitMs = 0L
             val buf = ByteArray(16 * 1024)
@@ -162,6 +168,9 @@ object AppUpdater {
                         }
                         val read = input.read(buf)
                         if (read <= 0) break
+                        if (downloaded + read > MAX_APK_BYTES) {
+                            throw java.io.IOException("Update APK exceeds maximum allowed size")
+                        }
                         digest?.update(buf, 0, read)
                         output.write(buf, 0, read)
                         downloaded += read
@@ -177,9 +186,9 @@ object AppUpdater {
                 }
             }
 
-            if (downloaded < 50_000L) {
+            if (downloaded < 50_000L || !hasZipMagicBytes(targetFile)) {
                 targetFile.delete()
-                return@withContext UpdateDownloadResult.Failure("Downloaded APK appears incomplete")
+                return@withContext UpdateDownloadResult.Failure("Downloaded APK appears invalid or incomplete")
             }
 
             if (digest != null) {
@@ -236,6 +245,40 @@ object AppUpdater {
             }
             context.startActivity(intent)
             true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readBoundedText(inputStream: java.io.InputStream, maxBytes: Int): String {
+        val buffer = ByteArray(8 * 1024)
+        val out = java.io.ByteArrayOutputStream()
+        var total = 0
+        inputStream.use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw java.io.IOException("Update response exceeds maximum allowed size")
+                }
+                out.write(buffer, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun hasZipMagicBytes(file: File): Boolean {
+        return try {
+            java.io.FileInputStream(file).use { input ->
+                val header = ByteArray(4)
+                val read = input.read(header)
+                read == 4 &&
+                    header[0] == 'P'.code.toByte() &&
+                    header[1] == 'K'.code.toByte() &&
+                    header[2] == 0x03.toByte() &&
+                    header[3] == 0x04.toByte()
+            }
         } catch (_: Exception) {
             false
         }

@@ -113,7 +113,10 @@ object Mp4AudioVideoMuxer {
                     -1L
                 }
                 if (expectedSize > buffer.capacity() && buffer.capacity() < MAX_BUFFER_BYTES) {
-                    val biggerCap = minOf(maxOf(expectedSize.toInt() * 2, buffer.capacity() * 2), MAX_BUFFER_BYTES)
+                    val safeExpected = expectedSize.coerceAtMost(MAX_BUFFER_BYTES.toLong()).toInt()
+                    val doubled = (buffer.capacity().toLong() * 2L).coerceAtMost(MAX_BUFFER_BYTES.toLong()).toInt()
+                    val expectedDoubled = (safeExpected.toLong() * 2L).coerceAtMost(MAX_BUFFER_BYTES.toLong()).toInt()
+                    val biggerCap = maxOf(expectedDoubled, doubled)
                     buffer = ByteBuffer.allocate(biggerCap)
                 }
 

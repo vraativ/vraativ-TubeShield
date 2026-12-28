@@ -158,7 +158,7 @@ object DataSaverHelper {
         val query = uri.rawQuery?.lowercase(Locale.US) ?: ""
 
         // 1. Always block storyboards & animated webp previews in Data Saver mode
-        if (host.endsWith("ytimg.com") || host == "i.ytimg.com") {
+        if (matchesDomain(host, "ytimg.com")) {
             if (path.startsWith("/sb/") || path.contains("/an_webp/") || path.contains("/hq720_custom")) {
                 return true
             }
@@ -166,7 +166,7 @@ object DataSaverHelper {
                 return true
             }
         }
-        if (blockImages && (host.endsWith("ggpht.com") || host.endsWith("googleusercontent.com"))) {
+        if (blockImages && (matchesDomain(host, "ggpht.com") || matchesDomain(host, "googleusercontent.com"))) {
             if (path.contains("=s") || path.contains("=w") || path.endsWith(".jpg") || path.endsWith(".webp") || path.endsWith(".png")) {
                 return true
             }
@@ -174,7 +174,7 @@ object DataSaverHelper {
 
         // 2. Block WebView googlevideo video/audio streams when native Audio-Only player is active,
         //    or strictly block video streams while allowing audio-only during WebView fallback.
-        if (host.endsWith(".googlevideo.com") || host == "googlevideo.com") {
+        if (matchesDomain(host, "googlevideo.com")) {
             if (blockMediaStreams) {
                 if (path.contains("/videoplayback") ||
                     query.contains("mime=video") || query.contains("mime%3dvideo") ||
@@ -194,12 +194,16 @@ object DataSaverHelper {
         }
 
         // 3. Block YouTube preview/storyboard endpoints
-        if (host.endsWith("youtube.com") && path.contains("/api/stats/qoe")) {
+        if (matchesDomain(host, "youtube.com") && path.contains("/api/stats/qoe")) {
             // Leave playback init intact; only skip heavy extra preview assets
             return false
         }
 
         return false
+    }
+
+    private fun matchesDomain(host: String, domain: String): Boolean {
+        return host == domain || host.endsWith(".$domain")
     }
 
     /**
@@ -232,6 +236,9 @@ object DataSaverHelper {
 
     fun buildSeekUrl(videoId: String, positionSeconds: Int): String {
         val id = videoId.trim()
+        if (!com.tubeshield.app.data.WatchHistoryHelper.isValidVideoId(id)) {
+            return "https://m.youtube.com"
+        }
         val pos = positionSeconds.coerceAtLeast(0)
         return if (pos >= 5) {
             "https://m.youtube.com/watch?v=$id&t=${pos}s"

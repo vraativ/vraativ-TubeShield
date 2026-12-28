@@ -39,7 +39,9 @@ object AppUpdateHelper {
         }
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme != "https") return false
-        val host = uri.host?.lowercase() ?: return false
+        if (!uri.rawUserInfo.isNullOrEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
         return host in TRUSTED_APK_HOSTS
     }
 

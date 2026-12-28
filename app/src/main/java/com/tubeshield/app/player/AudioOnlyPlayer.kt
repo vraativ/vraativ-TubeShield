@@ -146,7 +146,7 @@ class AudioOnlyPlayer(
                     headers["Referer"] = option.referer
                 }
                 val httpFactory = DefaultHttpDataSource.Factory()
-                    .setAllowCrossProtocolRedirects(true)
+                    .setAllowCrossProtocolRedirects(false)
                     .setConnectTimeoutMs(10_000)
                     .setReadTimeoutMs(10_000)
                     .setUserAgent(option.customUserAgent?.takeIf { it.isNotBlank() })

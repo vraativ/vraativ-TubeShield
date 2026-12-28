@@ -59,4 +59,14 @@ class AdBlockEngineTest {
         assertFalse(AdBlockEngine.evaluateUrl("javascript:void(0)").blocked)
         assertFalse(AdBlockEngine.evaluateUrl("not a valid url").blocked)
     }
+
+    @Test
+    fun blocksFragmentBypassAndRejectsSpoofedAuthorities() {
+        assertTrue(AdBlockEngine.evaluateUrl("https://ads.doubleclick.net#x.googlevideo.com").blocked)
+        assertFalse(AdBlockEngine.evaluateUrl("https://www.google.evil.com/ads/banner.js").blocked)
+        assertTrue(AdBlockEngine.evaluateUrl("https://www.google.co.in/pagead/viewthroughconversion").blocked)
+        assertFalse(AdBlockEngine.isYouTubeOrRelatedUrl("https://evil.com@m.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertFalse(AdBlockEngine.isYouTubeOrRelatedUrl("https://m.youtube.com:8443/watch?v=dQw4w9WgXcQ"))
+        assertTrue(AdBlockEngine.isYouTubeOrRelatedUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ"))
+    }
 }
