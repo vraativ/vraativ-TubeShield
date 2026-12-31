@@ -1701,7 +1701,6 @@
         if (!url || typeof url !== 'string') return false;
         if (url.indexOf('/ad_break') !== -1) return false;
         return url.indexOf('/youtubei/v1/player') !== -1 ||
-            url.indexOf('/youtubei/v1/watch') !== -1 ||
             url.indexOf('/youtubei/v1/reel/reel_item_watch') !== -1 ||
             url.indexOf('pbj=1') !== -1;
     }
@@ -2248,9 +2247,11 @@
                         } catch (_e6) {}
                     }
 
-                    // Last-resort clean SPA reload (once per videoId) if a blocked ad keeps hanging >= 900ms
+                    // Last-resort clean SPA reload (once per videoId) only if ad stream actually errored or stayed completely dead >= 4.5s
+                    var genuinelyDeadAd = (hasMediaError && elapsedAdMs >= 800) ||
+                        (video.readyState === 0 && video.currentTime === 0 && elapsedAdMs >= 4500);
                     if (isStuckNoMedia &&
-                        elapsedAdMs >= 900 &&
+                        genuinelyDeadAd &&
                         !isShortsUrl(window.location.href) &&
                         activeP && typeof activeP.loadVideoById === 'function') {
                         var vid = state.currentVideoId || extractVideoId(window.location.href);

@@ -1293,7 +1293,14 @@ class MainActivity :
             if (decision.blocked) {
                 prefsManager.recordNetworkBlock(decision.reason)
                 scheduleBadgeUpdate()
-                return AdBlockEngine.createEmptyResponse(decision.isJsonResponse, decision.failFastStatus)
+                val reqOrigin = request?.requestHeaders?.get("Origin")
+                    ?: request?.requestHeaders?.get("origin")
+                return AdBlockEngine.createEmptyResponse(
+                    isJson = decision.isJsonResponse,
+                    statusCode = decision.failFastStatus,
+                    requestOrigin = reqOrigin,
+                    jsBody = decision.jsBody
+                )
             }
         }
         return null

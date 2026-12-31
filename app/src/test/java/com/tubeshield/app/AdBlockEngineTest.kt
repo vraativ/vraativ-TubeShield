@@ -72,4 +72,19 @@ class AdBlockEngineTest {
         assertFalse(AdBlockEngine.isYouTubeOrRelatedUrl("https://m.youtube.com:8443/watch?v=dQw4w9WgXcQ"))
         assertTrue(AdBlockEngine.isYouTubeOrRelatedUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ"))
     }
+
+    @Test
+    fun returnsAdStatusStubAndCredentialSafeCorsHeaders() {
+        val statusJs = AdBlockEngine.evaluateUrl("https://static.doubleclick.net/instream/ad_status.js")
+        assertTrue(statusJs.blocked)
+        org.junit.Assert.assertEquals("window.google_ad_status = 1;", statusJs.jsBody)
+
+        val ytCors = AdBlockEngine.buildCorsHeaders("https://m.youtube.com")
+        org.junit.Assert.assertEquals("https://m.youtube.com", ytCors["Access-Control-Allow-Origin"])
+        org.junit.Assert.assertEquals("true", ytCors["Access-Control-Allow-Credentials"])
+
+        val evilCors = AdBlockEngine.buildCorsHeaders("https://evil.example.com")
+        org.junit.Assert.assertEquals("*", evilCors["Access-Control-Allow-Origin"])
+        org.junit.Assert.assertNull(evilCors["Access-Control-Allow-Credentials"])
+    }
 }
