@@ -225,6 +225,54 @@
                 return clientName === 'MWEB' || clientName === 'WEB' || clientName === 2 || clientName === 1;
             }
 
+            function decodeBodySyncEarly(body) {
+                if (body === undefined || body === null) return { str: '', bt: 'none' };
+                if (typeof body === 'string') return { str: body, bt: 'str' };
+                try {
+                    if (typeof ArrayBuffer !== 'undefined') {
+                        if (body instanceof ArrayBuffer) {
+                            if (typeof TextDecoder === 'function') {
+                                return { str: new TextDecoder('utf-8').decode(new Uint8Array(body)), bt: 'ab' };
+                            }
+                            return { str: '', bt: 'ab_nodec' };
+                        }
+                        if (typeof ArrayBuffer.isView === 'function' && ArrayBuffer.isView(body)) {
+                            if (typeof TextDecoder === 'function') {
+                                return { str: new TextDecoder('utf-8').decode(body), bt: 'u8' };
+                            }
+                            return { str: '', bt: 'u8_nodec' };
+                        }
+                    }
+                    if (typeof Blob !== 'undefined' && body instanceof Blob) return { str: '', bt: 'blob' };
+                    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return { str: '', bt: 'usp' };
+                    if (typeof FormData !== 'undefined' && body instanceof FormData) return { str: '', bt: 'fd' };
+                    if (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) return { str: '', bt: 'rs' };
+                } catch (_e) {}
+                return { str: '', bt: typeof body };
+            }
+
+            function stripContentLengthEarly(headers) {
+                if (!headers) return headers;
+                try {
+                    if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+                        var h = new Headers(headers);
+                        h.delete('content-length');
+                        return h;
+                    }
+                    if (typeof headers === 'object' && !Array.isArray(headers)) {
+                        var out = {};
+                        var keys = Object.keys(headers);
+                        for (var i = 0; i < keys.length; i++) {
+                            if (keys[i].toLowerCase() !== 'content-length') {
+                                out[keys[i]] = headers[keys[i]];
+                            }
+                        }
+                        return out;
+                    }
+                } catch (_e) {}
+                return headers;
+            }
+
             var nativeRequestUrlGetter = null;
             try {
                 if (typeof Request !== 'undefined' && Request.prototype) {
@@ -373,45 +421,92 @@
             }
 
             function patchNoAdRequestBodyEarly(url, rawBody, parseFn) {
-                var result = { body: rawBody, patched: false, videoId: '', clientName: '' };
-                if (!rawBody || typeof rawBody !== 'string') return result;
-                if (!isDeepJsonStripEnabled()) return result;
-                if (rawBody.indexOf('contentPlaybackContext') === -1) return result;
+                var result = { body: rawBody, patched: false, videoId: '', clientName: '', reason: 'unknown', prm: '' };
+                if (!rawBody || typeof rawBody !== 'string') {
+                    result.reason = 'no_body';
+                    return result;
+                }
+                if (!isDeepJsonStripEnabled()) {
+                    result.reason = 'disabled';
+                    return result;
+                }
                 try {
                     var payload = parseFn(rawBody);
-                    if (!payload || typeof payload !== 'object') return result;
+                    if (!payload || typeof payload !== 'object') {
+                        result.reason = 'not_obj';
+                        return result;
+                    }
                     var clientName = payload.context && payload.context.client && payload.context.client.clientName;
                     result.clientName = clientName === undefined || clientName === null ? '' : String(clientName);
                     var isGetWatch = url.indexOf('/youtubei/v1/get_watch') !== -1;
                     if (isGetWatch) {
                         var pr = payload.playerRequest;
-                        if (isMwebClientEarly(clientName) && pr && typeof pr === 'object' &&
-                            pr.playbackContext && pr.playbackContext.contentPlaybackContext) {
-                            var vid = (typeof pr.videoId === 'string') ? pr.videoId : '';
-                            if (vid && noAdFallbackIds[vid]) return result;
-                            if (typeof pr.params === 'string' && pr.params.indexOf('YAHIAQ') === 0) return result;
-                            if (pr.params !== NO_AD_PARAMS) {
-                                pr.params = NO_AD_PARAMS;
-                                result.body = JSON.stringify(payload);
-                                result.patched = true;
-                                result.videoId = vid;
-                            }
+                        if (!isMwebClientEarly(clientName)) {
+                            result.reason = 'bad_c';
+                            return result;
+                        }
+                        if (!pr || typeof pr !== 'object') {
+                            result.reason = 'no_pr';
+                            return result;
+                        }
+                        var vid = (typeof pr.videoId === 'string') ? pr.videoId : '';
+                        result.videoId = vid;
+                        if (typeof pr.params === 'string') {
+                            result.prm = pr.params.slice(0, 8);
+                        }
+                        if (vid && noAdFallbackIds[vid]) {
+                            result.reason = 'fallback';
+                            return result;
+                        }
+                        if (typeof pr.params === 'string' && pr.params.indexOf('YAHIAQ') === 0) {
+                            result.reason = 'yahiaq';
+                            return result;
+                        }
+                        if (pr.params !== NO_AD_PARAMS) {
+                            pr.params = NO_AD_PARAMS;
+                            result.body = JSON.stringify(payload);
+                            result.patched = true;
+                            result.reason = 'ok';
+                        } else {
+                            result.reason = 'already';
                         }
                     } else if (url.indexOf('/youtubei/v1/player') !== -1) {
-                        var cpc = payload.playbackContext && payload.playbackContext.contentPlaybackContext;
-                        if (isWebOrMwebClientEarly(clientName) && cpc && typeof cpc === 'object') {
-                            var pvid = (typeof payload.videoId === 'string') ? payload.videoId : '';
-                            if (pvid && noAdFallbackIds[pvid]) return result;
-                            if (typeof payload.params === 'string' && payload.params.indexOf('YAHIAQ') === 0) return result;
-                            if (!cpc.isInlinePlaybackNoAd) {
-                                cpc.isInlinePlaybackNoAd = true;
-                                result.body = JSON.stringify(payload);
-                                result.patched = true;
-                                result.videoId = pvid;
-                            }
+                        if (!isWebOrMwebClientEarly(clientName)) {
+                            result.reason = 'bad_c';
+                            return result;
+                        }
+                        var pvid = (typeof payload.videoId === 'string') ? payload.videoId : '';
+                        result.videoId = pvid;
+                        if (typeof payload.params === 'string') {
+                            result.prm = payload.params.slice(0, 8);
+                        }
+                        if (pvid && noAdFallbackIds[pvid]) {
+                            result.reason = 'fallback';
+                            return result;
+                        }
+                        if (typeof payload.params === 'string' && payload.params.indexOf('YAHIAQ') === 0) {
+                            result.reason = 'yahiaq';
+                            return result;
+                        }
+                        if (!payload.playbackContext || typeof payload.playbackContext !== 'object') {
+                            payload.playbackContext = {};
+                        }
+                        if (!payload.playbackContext.contentPlaybackContext || typeof payload.playbackContext.contentPlaybackContext !== 'object') {
+                            payload.playbackContext.contentPlaybackContext = {};
+                        }
+                        var cpc = payload.playbackContext.contentPlaybackContext;
+                        if (!cpc.isInlinePlaybackNoAd) {
+                            cpc.isInlinePlaybackNoAd = true;
+                            result.body = JSON.stringify(payload);
+                            result.patched = true;
+                            result.reason = 'ok';
+                        } else {
+                            result.reason = 'already';
                         }
                     }
-                } catch (_e) {}
+                } catch (_e) {
+                    result.reason = 'parse_err';
+                }
                 return result;
             }
 
@@ -729,7 +824,7 @@
             var origJsonParse = JSON.parse;
 
             function processPlayerResponseEarly(response, rawText) {
-                if (!rawText) return { response: response, data: null };
+                if (!rawText) return { response: response, data: null, stripped: false };
                 if (!isDeepJsonStripEnabled() || !textMightContainAdKeys(rawText)) {
                     setTimeout(function () {
                         try {
@@ -737,7 +832,7 @@
                             runFormatCaptureAndWarm(lazyParsed.data);
                         } catch (_e) {}
                     }, 250);
-                    return { response: response, data: null };
+                    return { response: response, data: null, stripped: false };
                 }
                 var parsedInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
                 var data = parsedInfo.data;
@@ -755,9 +850,9 @@
                     if (response.url) {
                         try { Object.defineProperty(rewritten, 'url', { value: response.url }); } catch (_u) {}
                     }
-                    return { response: rewritten, data: data };
+                    return { response: rewritten, data: data, stripped: true };
                 }
-                return { response: response, data: data };
+                return { response: response, data: data, stripped: false };
             }
 
             // Hook window.fetch before YouTube caches a reference
@@ -768,11 +863,15 @@
                     var origArgs = Array.prototype.slice.call(arguments);
                     var reqUrl = '';
                     var reqBodyStr = '';
+                    var decodedBody = { str: '', bt: 'none' };
                     var isReqObj = false;
                     try {
                         isReqObj = (typeof Request !== 'undefined' && origArgs[0] instanceof Request);
                         reqUrl = extractUrlStringEarly(origArgs[0]);
-                        if (origArgs[1] && typeof origArgs[1].body === 'string') reqBodyStr = origArgs[1].body;
+                        if (origArgs[1] && origArgs[1].body !== undefined && origArgs[1].body !== null) {
+                            decodedBody = decodeBodySyncEarly(origArgs[1].body);
+                            reqBodyStr = decodedBody.str;
+                        }
                     } catch (_e) {}
 
                     // Immediately bypass non-https requests (including YouTube's f.i_ data: URI Request bait)
@@ -825,58 +924,66 @@
                                 if (contentType.indexOf('json') === -1 && contentType.indexOf('javascript') === -1) {
                                     return response;
                                 }
-                                    return cloned.text().then(function (rawText) {
-                                        if (!rawText) return response;
-                                        var hadAdKeys = textMightContainAdKeys(rawText);
-                                        var status = '';
-                                        // If no-ad outbound params ever cause ERROR/UNPLAYABLE, fall back once cleanly
-                                        if (patchedMeta && patchedMeta.patched && retryArgs) {
-                                            try {
-                                                var checkInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
-                                                status = extractPlayabilityStatusEarly(checkInfo.data);
-                                                if (status === 'ERROR' || status === 'UNPLAYABLE') {
-                                                    if (patchedMeta.videoId) {
-                                                        noAdFallbackIds[patchedMeta.videoId] = true;
-                                                    }
-                                                    recordNetLogEarly({
-                                                        t: Date.now(),
-                                                        p: getNetPathEarly(reqUrl),
-                                                        c: patchedMeta.clientName || '',
-                                                        pa: 1,
-                                                        st: status,
-                                                        ak: hadAdKeys ? 1 : 0,
-                                                        r: 1
-                                                    });
-                                                    return origFetch.apply(self, retryArgs).then(function (retryResp) {
-                                                        try {
-                                                            var rc = retryResp.clone();
-                                                            return rc.text().then(function (rTxt) {
-                                                                return processPlayerResponseEarly(retryResp, rTxt).response;
-                                                            }).catch(function () { return retryResp; });
-                                                        } catch (_re) {
-                                                            return retryResp;
-                                                        }
-                                                    });
+                                return cloned.text().then(function (rawText) {
+                                    if (!rawText) return response;
+                                    var hadAdKeys = textMightContainAdKeys(rawText);
+                                    var status = '';
+                                    // If no-ad outbound params ever cause ERROR/UNPLAYABLE, fall back once cleanly
+                                    if (patchedMeta && patchedMeta.patched && retryArgs) {
+                                        try {
+                                            var checkInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
+                                            status = extractPlayabilityStatusEarly(checkInfo.data);
+                                            if (status === 'ERROR' || status === 'UNPLAYABLE') {
+                                                if (patchedMeta.videoId) {
+                                                    noAdFallbackIds[patchedMeta.videoId] = true;
                                                 }
-                                            } catch (_ce) {}
-                                        }
-                                        var processed = processPlayerResponseEarly(response, rawText);
-                                        if (shouldPatchNoAdOutboundUrlEarly(reqUrl)) {
-                                            if (!status && processed.data) {
-                                                status = extractPlayabilityStatusEarly(processed.data);
+                                                recordNetLogEarly({
+                                                    t: Date.now(),
+                                                    p: getNetPathEarly(reqUrl),
+                                                    c: patchedMeta.clientName || '',
+                                                    pa: 1,
+                                                    st: status,
+                                                    ak: hadAdKeys ? 1 : 0,
+                                                    s: 0,
+                                                    r: 1,
+                                                    bt: patchedMeta.bt || '',
+                                                    why: 'fallback_err',
+                                                    prm: patchedMeta.prm || ''
+                                                });
+                                                return origFetch.apply(self, retryArgs).then(function (retryResp) {
+                                                    try {
+                                                        var rc = retryResp.clone();
+                                                        return rc.text().then(function (rTxt) {
+                                                            return processPlayerResponseEarly(retryResp, rTxt).response;
+                                                        }).catch(function () { return retryResp; });
+                                                    } catch (_re) {
+                                                        return retryResp;
+                                                    }
+                                                });
                                             }
-                                            recordNetLogEarly({
-                                                t: Date.now(),
-                                                p: getNetPathEarly(reqUrl),
-                                                c: (patchedMeta && patchedMeta.clientName) ? patchedMeta.clientName : '',
-                                                pa: (patchedMeta && patchedMeta.patched) ? 1 : 0,
-                                                st: status || String(response.status || ''),
-                                                ak: hadAdKeys ? 1 : 0,
-                                                r: 0
-                                            });
+                                        } catch (_ce) {}
+                                    }
+                                    var processed = processPlayerResponseEarly(response, rawText);
+                                    if (shouldPatchNoAdOutboundUrlEarly(reqUrl)) {
+                                        if (!status && processed.data) {
+                                            status = extractPlayabilityStatusEarly(processed.data);
                                         }
-                                        return processed.response;
-                                    }).catch(function () {
+                                        recordNetLogEarly({
+                                            t: Date.now(),
+                                            p: getNetPathEarly(reqUrl),
+                                            c: (patchedMeta && patchedMeta.clientName) ? patchedMeta.clientName : '',
+                                            pa: (patchedMeta && patchedMeta.patched) ? 1 : 0,
+                                            st: status || String(response.status || ''),
+                                            ak: hadAdKeys ? 1 : 0,
+                                            s: processed.stripped ? 1 : 0,
+                                            r: 0,
+                                            bt: (patchedMeta && patchedMeta.bt) ? patchedMeta.bt : decodedBody.bt,
+                                            why: (patchedMeta && patchedMeta.reason) ? patchedMeta.reason : 'skip',
+                                            prm: (patchedMeta && patchedMeta.prm) ? patchedMeta.prm : ''
+                                        });
+                                    }
+                                    return processed.response;
+                                }).catch(function () {
                                     return response;
                                 });
                             } catch (_e) {
@@ -888,28 +995,52 @@
                     if (shouldPatchNoAdOutboundUrlEarly(reqUrl)) {
                         if (reqBodyStr) {
                             var patchInfo = patchNoAdRequestBodyEarly(reqUrl, reqBodyStr, origJsonParse);
+                            patchInfo.bt = decodedBody.bt;
                             if (patchInfo.patched) {
                                 var patchedInit = Object.assign({}, origArgs[1], { body: patchInfo.body });
+                                if (patchedInit.headers) patchedInit.headers = stripContentLengthEarly(patchedInit.headers);
                                 var retryReqArgs = [origArgs[0], origArgs[1]];
                                 return runFetchAndInspect([origArgs[0], patchedInit], patchInfo, retryReqArgs);
                             }
-                        } else if (isReqObj && !origArgs[1]) {
+                            return runFetchAndInspect(origArgs, patchInfo, null);
+                        } else if (decodedBody.bt === 'blob' && origArgs[1] && origArgs[1].body && typeof origArgs[1].body.text === 'function') {
+                            return origArgs[1].body.text().then(function (bTxt) {
+                                var bPatch = patchNoAdRequestBodyEarly(reqUrl, bTxt, origJsonParse);
+                                bPatch.bt = 'blob';
+                                if (bPatch.patched) {
+                                    var bInit = Object.assign({}, origArgs[1], { body: bPatch.body });
+                                    if (bInit.headers) bInit.headers = stripContentLengthEarly(bInit.headers);
+                                    return runFetchAndInspect([origArgs[0], bInit], bPatch, [origArgs[0], origArgs[1]]);
+                                }
+                                return runFetchAndInspect(origArgs, bPatch, null);
+                            }).catch(function () {
+                                return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'blob_err', bt: 'blob', prm: '' }, null);
+                            });
+                        } else if (isReqObj && !(origArgs[1] && origArgs[1].body !== undefined && origArgs[1].body !== null)) {
                             var reqObj = origArgs[0];
                             try {
                                 if (reqObj.method === 'POST' && !reqObj.bodyUsed && typeof reqObj.clone === 'function') {
                                     var reqRetryClone = reqObj.clone();
                                     return reqObj.clone().text().then(function (txt) {
                                         var reqPatch = patchNoAdRequestBodyEarly(reqUrl, txt, origJsonParse);
+                                        reqPatch.bt = origArgs[1] ? 'req+init' : 'req';
                                         if (reqPatch.patched) {
-                                            var patchedReq = new Request(reqObj, { body: reqPatch.body });
-                                            return runFetchAndInspect([patchedReq], reqPatch, [reqRetryClone]);
+                                            var reqInit = origArgs[1] ? Object.assign({}, origArgs[1], { body: reqPatch.body }) : { body: reqPatch.body };
+                                            if (reqInit.headers) reqInit.headers = stripContentLengthEarly(reqInit.headers);
+                                            var patchedReq = new Request(reqObj, reqInit);
+                                            var retryReq = origArgs[1] ? new Request(reqRetryClone, origArgs[1]) : reqRetryClone;
+                                            return runFetchAndInspect([patchedReq], reqPatch, [retryReq]);
                                         }
-                                        return runFetchAndInspect([reqObj], null, null);
+                                        return runFetchAndInspect(origArgs, reqPatch, null);
                                     }).catch(function () {
-                                        return runFetchAndInspect(origArgs, null, null);
+                                        return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'req_err', bt: origArgs[1] ? 'req+init' : 'req', prm: '' }, null);
                                     });
+                                } else {
+                                    return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'req_' + String(reqObj.method || '') + (reqObj.bodyUsed ? '_used' : ''), bt: 'req', prm: '' }, null);
                                 }
                             } catch (_re) {}
+                        } else {
+                            return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'no_str_body', bt: decodedBody.bt, prm: '' }, null);
                         }
                     }
 
@@ -968,8 +1099,11 @@
                 };
 
                 XMLHttpRequest.prototype.send = function (body) {
-                    if (typeof body === 'string' && shouldPatchNoAdOutboundUrlEarly(this.__tsUrl)) {
-                        var patchInfo = patchNoAdRequestBodyEarly(this.__tsUrl, body, origJsonParse);
+                    if (shouldPatchNoAdOutboundUrlEarly(this.__tsUrl)) {
+                        var dec = decodeBodySyncEarly(body);
+                        var patchInfo = dec.str
+                            ? patchNoAdRequestBodyEarly(this.__tsUrl, dec.str, origJsonParse)
+                            : { body: body, patched: false, clientName: '', reason: 'no_str_body', prm: '' };
                         recordNetLogEarly({
                             t: Date.now(),
                             p: getNetPathEarly(this.__tsUrl),
@@ -977,7 +1111,11 @@
                             pa: patchInfo.patched ? 1 : 0,
                             st: 'xhr',
                             ak: 0,
-                            r: 0
+                            s: 0,
+                            r: 0,
+                            bt: 'xhr_' + dec.bt,
+                            why: patchInfo.reason || 'skip',
+                            prm: patchInfo.prm || ''
                         });
                         if (patchInfo.patched) {
                             return origSend.call(this, patchInfo.body);
