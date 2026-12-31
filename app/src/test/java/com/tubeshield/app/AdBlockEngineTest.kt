@@ -46,6 +46,7 @@ class AdBlockEngineTest {
         assertFalse(AdBlockEngine.evaluateUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ").blocked)
         assertFalse(AdBlockEngine.evaluateUrl("https://www.youtube.com/youtubei/v1/player?key=test").blocked)
         assertFalse(AdBlockEngine.evaluateUrl("https://www.youtube.com/youtubei/v1/next").blocked)
+        assertFalse(AdBlockEngine.evaluateUrl("https://m.youtube.com/api/stats/atr?ns=yt&ver=2").blocked)
         assertFalse(AdBlockEngine.evaluateUrl("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg").blocked)
         assertFalse(AdBlockEngine.evaluateUrl("https://accounts.google.com/ServiceLogin").blocked)
         assertFalse(AdBlockEngine.evaluateUrl("https://sponsor.ajay.app/api/skipSegments/abcd").blocked)
