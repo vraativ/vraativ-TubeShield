@@ -312,12 +312,86 @@
                     url.indexOf('pbj=1') !== -1;
             }
 
-            function notifyFormatCapture(data) {
+            function textMightContainAdKeys(rawText) {
+                if (!rawText || typeof rawText !== 'string') return false;
+                return rawText.indexOf('"adPlacements"') !== -1 ||
+                    rawText.indexOf('"playerAds"') !== -1 ||
+                    rawText.indexOf('"adSlots"') !== -1 ||
+                    rawText.indexOf('"adBreakHeartbeatParams"') !== -1 ||
+                    rawText.indexOf('"adBreakParams"') !== -1 ||
+                    rawText.indexOf('"adBreakUrl"') !== -1;
+            }
+
+            var preconnectedOrigins = {};
+            var gvPreconnectCount = 0;
+
+            function ensurePreconnect(origin, isGoogleVideo) {
+                if (!origin || preconnectedOrigins[origin]) return;
+                if (isGoogleVideo && gvPreconnectCount >= 2) return;
+                try {
+                    var parent = document.head || document.documentElement;
+                    if (!parent || typeof document.createElement !== 'function') return;
+                    preconnectedOrigins[origin] = true;
+                    if (isGoogleVideo) gvPreconnectCount++;
+                    var link = document.createElement('link');
+                    link.rel = 'preconnect';
+                    link.href = origin;
+                    link.crossOrigin = 'anonymous';
+                    parent.appendChild(link);
+                } catch (_e) {}
+            }
+
+            function warmGoogleVideoPreconnect(data) {
+                try {
+                    if (!data || typeof data !== 'object' || gvPreconnectCount >= 2) return;
+                    var pr = (data.streamingData ? data : (data.playerResponse || (data.response && data.response.playerResponse)));
+                    if (!pr && Array.isArray(data)) {
+                        for (var k = 0; k < data.length && k < 8; k++) {
+                            if (data[k] && data[k].playerResponse && data[k].playerResponse.streamingData) {
+                                pr = data[k].playerResponse;
+                                break;
+                            }
+                        }
+                    }
+                    var sd = pr && pr.streamingData;
+                    if (!sd) return;
+                    var list = (Array.isArray(sd.adaptiveFormats) && sd.adaptiveFormats.length > 0)
+                        ? sd.adaptiveFormats
+                        : (Array.isArray(sd.formats) ? sd.formats : []);
+                    for (var i = 0; i < list.length && i < 4; i++) {
+                        var u = list[i] && list[i].url;
+                        if (typeof u === 'string' && u.indexOf('https://') === 0) {
+                            var slash = u.indexOf('/', 8);
+                            if (slash > 8) {
+                                var origin = u.slice(0, slash);
+                                if (origin.indexOf('.googlevideo.com') !== -1) {
+                                    ensurePreconnect(origin, true);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } catch (_e) {}
+            }
+
+            ensurePreconnect('https://i.ytimg.com', false);
+            ensurePreconnect('https://youtubei.googleapis.com', false);
+
+            function runFormatCaptureAndWarm(data) {
+                if (!data) return;
+                warmGoogleVideoPreconnect(data);
                 try {
                     if (typeof window.__tubeShieldCaptureFormats === 'function') {
                         window.__tubeShieldCaptureFormats(data);
                     }
                 } catch (_e) {}
+            }
+
+            function notifyFormatCapture(data) {
+                if (!data) return;
+                setTimeout(function () {
+                    runFormatCaptureAndWarm(data);
+                }, 120);
             }
 
             // Intercept inline ytInitialPlayerResponse assignments during initial HTML parse
@@ -635,10 +709,19 @@
                             }
                             return cloned.text().then(function (rawText) {
                                 if (!rawText) return response;
+                                if (!isDeepJsonStripEnabled() || !textMightContainAdKeys(rawText)) {
+                                    setTimeout(function () {
+                                        try {
+                                            var lazyParsed = parseJsonWithXssiEarly(rawText, origJsonParse);
+                                            runFormatCaptureAndWarm(lazyParsed.data);
+                                        } catch (_e) {}
+                                    }, 250);
+                                    return response;
+                                }
                                 var parsedInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
                                 var data = parsedInfo.data;
                                 notifyFormatCapture(data);
-                                if (isDeepJsonStripEnabled() && stripAdFieldsEarly(data)) {
+                                if (stripAdFieldsEarly(data)) {
                                     var bodyStr = parsedInfo.prefix + JSON.stringify(data);
                                     var newHeaders = new Headers(response.headers);
                                     newHeaders.delete('content-length');
@@ -676,12 +759,24 @@
                         typeof xhr.__tsCachedText === 'string') {
                         return xhr.__tsCachedText;
                     }
+                    if (!isDeepJsonStripEnabled() || !textMightContainAdKeys(raw)) {
+                        xhr.__tsRawLen = raw.length;
+                        xhr.__tsCachedUrl = xhr.__tsUrl;
+                        xhr.__tsCachedText = raw;
+                        setTimeout(function () {
+                            try {
+                                var lazyParsed = parseJsonWithXssiEarly(raw, origJsonParse);
+                                runFormatCaptureAndWarm(lazyParsed.data);
+                            } catch (_e) {}
+                        }, 250);
+                        return raw;
+                    }
                     try {
                         var parsedInfo = parseJsonWithXssiEarly(raw, origJsonParse);
                         var parsed = parsedInfo.data;
                         notifyFormatCapture(parsed);
                         var outText = raw;
-                        if (isDeepJsonStripEnabled() && stripAdFieldsEarly(parsed)) {
+                        if (stripAdFieldsEarly(parsed)) {
                             outText = parsedInfo.prefix + JSON.stringify(parsed);
                         }
                         xhr.__tsRawLen = raw.length;

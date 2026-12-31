@@ -73,24 +73,32 @@ object AdBlockEngine {
     fun evaluateUrl(rawUrl: String?): BlockDecision {
         if (rawUrl.isNullOrBlank()) return BlockDecision(false)
 
-        // Fast-path common safe asset/stream requests before URI parsing & regex matching
+        // Fast-path common safe asset/stream requests before URI parsing & regex matching (zero extra allocations)
         if (rawUrl.startsWith("https://i.ytimg.com/", ignoreCase = true) ||
             rawUrl.startsWith("https://yt3.ggpht.com/", ignoreCase = true) ||
-            rawUrl.startsWith("https://fonts.gstatic.com/", ignoreCase = true)
+            rawUrl.startsWith("https://fonts.gstatic.com/", ignoreCase = true) ||
+            rawUrl.startsWith("https://www.gstatic.com/", ignoreCase = true) ||
+            rawUrl.startsWith("https://m.youtube.com/s/", ignoreCase = true) ||
+            rawUrl.startsWith("https://www.youtube.com/s/", ignoreCase = true)
         ) {
             return BlockDecision(false)
         }
-        val lowerStart = rawUrl.lowercase(Locale.US)
-        if (lowerStart.startsWith("https://")) {
-            val authority = lowerStart.removePrefix("https://")
-                .substringBefore('/')
-                .substringBefore('?')
-                .substringBefore('#')
-                .substringBefore(':')
-            if (!authority.contains('@') &&
-                authority.endsWith(".googlevideo.com") &&
-                !lowerStart.contains("adformat=") &&
-                !lowerStart.contains("adformat%3d")
+        if (rawUrl.startsWith("https://", ignoreCase = true)) {
+            val authStart = 8
+            val len = rawUrl.length
+            var authEnd = len
+            for (i in authStart until len) {
+                val c = rawUrl[i]
+                if (c == '/' || c == '?' || c == '#' || c == ':') {
+                    authEnd = i
+                    break
+                }
+            }
+            val authority = rawUrl.substring(authStart, authEnd)
+            if (authority.indexOf('@') == -1 &&
+                authority.endsWith(".googlevideo.com", ignoreCase = true) &&
+                rawUrl.indexOf("adformat=", ignoreCase = true) == -1 &&
+                rawUrl.indexOf("adformat%3d", ignoreCase = true) == -1
             ) {
                 return BlockDecision(false)
             }

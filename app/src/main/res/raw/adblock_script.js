@@ -753,6 +753,9 @@
             }
             var video = getMainVideo();
             if (!video) return;
+            if (!state.config.audioOnlyMode && video.preload !== 'auto') {
+                video.preload = 'auto';
+            }
             var desiredLoop = !!state.config.loopVideo;
             if (video.loop !== desiredLoop) {
                 video.loop = desiredLoop;
@@ -1095,7 +1098,7 @@
         }
 
         var readyVid = getMainVideo();
-        if (state.adActive || !readyVid || (readyVid.readyState < 2 && readyVid.currentTime < 0.2)) {
+        if (state.adActive || !readyVid || readyVid.paused || readyVid.currentTime < 0.8) {
             return;
         }
 
@@ -1873,11 +1876,26 @@
                         }
                         return cloned.text().then(function (rawText) {
                             if (!rawText) return response;
+                            var shouldStrip = state.config.masterEnabled && state.config.deepJsonStrip;
+                            var mightHaveAds = rawText.indexOf('"adPlacements"') !== -1 ||
+                                rawText.indexOf('"playerAds"') !== -1 ||
+                                rawText.indexOf('"adSlots"') !== -1 ||
+                                rawText.indexOf('"adBreakHeartbeatParams"') !== -1 ||
+                                rawText.indexOf('"adBreakParams"') !== -1 ||
+                                rawText.indexOf('"adBreakUrl"') !== -1;
+                            if (!shouldStrip || !mightHaveAds) {
+                                setTimeout(function () {
+                                    safeCall(function () {
+                                        var lazyInfo = parseJsonWithXssi(rawText, origJsonParse);
+                                        captureFormatsFromPlayerResponse(lazyInfo.data);
+                                    });
+                                }, 250);
+                                return response;
+                            }
                             var parsedInfo = parseJsonWithXssi(rawText, origJsonParse);
                             var data = parsedInfo.data;
-                            captureFormatsFromPlayerResponse(data);
-                            var shouldStrip = state.config.masterEnabled && state.config.deepJsonStrip;
-                            if (shouldStrip && stripAdFields(data)) {
+                            setTimeout(function () { captureFormatsFromPlayerResponse(data); }, 120);
+                            if (stripAdFields(data)) {
                                 var bodyStr = parsedInfo.prefix + JSON.stringify(data);
                                 var newHeaders = new Headers(response.headers);
                                 newHeaders.delete('content-length');
@@ -1915,12 +1933,31 @@
                     typeof xhr.__tsCachedText === 'string') {
                     return xhr.__tsCachedText;
                 }
+                var shouldStrip = state.config.masterEnabled && state.config.deepJsonStrip;
+                var mightHaveAds = raw.indexOf('"adPlacements"') !== -1 ||
+                    raw.indexOf('"playerAds"') !== -1 ||
+                    raw.indexOf('"adSlots"') !== -1 ||
+                    raw.indexOf('"adBreakHeartbeatParams"') !== -1 ||
+                    raw.indexOf('"adBreakParams"') !== -1 ||
+                    raw.indexOf('"adBreakUrl"') !== -1;
+                if (!shouldStrip || !mightHaveAds) {
+                    xhr.__tsRawLen = raw.length;
+                    xhr.__tsCachedUrl = xhr.__tsUrl;
+                    xhr.__tsCachedText = raw;
+                    setTimeout(function () {
+                        safeCall(function () {
+                            var lazyInfo = parseJsonWithXssi(raw, origJsonParse);
+                            captureFormatsFromPlayerResponse(lazyInfo.data);
+                        });
+                    }, 250);
+                    return raw;
+                }
                 try {
                     var parsedInfo = parseJsonWithXssi(raw, origJsonParse);
                     var parsed = parsedInfo.data;
-                    captureFormatsFromPlayerResponse(parsed);
+                    setTimeout(function () { captureFormatsFromPlayerResponse(parsed); }, 120);
                     var outText = raw;
-                    if (state.config.masterEnabled && state.config.deepJsonStrip && stripAdFields(parsed)) {
+                    if (stripAdFields(parsed)) {
                         outText = parsedInfo.prefix + JSON.stringify(parsed);
                     }
                     xhr.__tsRawLen = raw.length;
@@ -2111,7 +2148,7 @@
         }
     }
 
-    function handleVideoAds() {
+    function handleVideoAds(includeOverlayCheck) {
         if (isNativeAudioOnlyActive()) {
             stopFastAdTimer();
             silenceAllWebVideos();
@@ -2125,14 +2162,15 @@
         }
 
         safeCall(function () {
-            if (!isScrollingRecently() && (state.adActive || state.currentVideoId)) {
+            var doOverlaySweep = !!includeOverlayCheck;
+            if (doOverlaySweep && !isScrollingRecently() && (state.adActive || state.currentVideoId)) {
                 clickMatchingButton(CLOSE_OVERLAY_SELECTORS);
             }
 
             var video = getMainVideo();
             var activeP = getPlayerElement();
             var adClassNow = isAdClassActive();
-            var adOverlayNow = !adClassNow && hasVisibleAdOverlay();
+            var adOverlayNow = doOverlaySweep && !adClassNow && hasVisibleAdOverlay();
 
             if (adOverlayNow) {
                 // Only click skip buttons on overlay-only states so a stale DOM badge can never jump a real video to the end.
@@ -3056,14 +3094,14 @@
             if (isNowWatch) {
                 cancelScrollRestore();
                 checkVideoId(false);
-                handleVideoAds();
+                handleVideoAds(false);
                 setTimeout(function () {
                     checkVideoId(false);
-                    handleVideoAds();
+                    handleVideoAds(false);
                     checkPlaybackState();
                 }, 30);
                 setTimeout(function () {
-                    handleVideoAds();
+                    handleVideoAds(false);
                     checkPlaybackState();
                 }, 120);
             } else if (newKey && (wasWatch || source === 'popstate')) {
@@ -3074,11 +3112,21 @@
                 checkVideoId(false);
                 reportWatchHistory(false);
                 injectInYouTubeQualityControls();
-                if (!isScrollingRecently()) {
-                    countHiddenBanners();
-                    if (state.config.hideShorts) syncShortsVisibility();
+            }, 250);
+
+            setTimeout(function () {
+                var idleScan = function () {
+                    if (!isScrollingRecently()) {
+                        countHiddenBanners();
+                        if (state.config.hideShorts) syncShortsVisibility();
+                    }
+                };
+                if (typeof window.requestIdleCallback === 'function') {
+                    window.requestIdleCallback(idleScan, { timeout: 800 });
+                } else {
+                    idleScan();
                 }
-            }, 150);
+            }, isNowWatch ? 900 : 250);
         };
 
         window.addEventListener('yt-navigate-finish', function () { notify('yt-navigate-finish'); }, true);
@@ -3347,6 +3395,7 @@
                 }
                 var curKey = state.lastBrowseKey || getBrowseScrollKey(window.location.href);
                 if (!curKey) return;
+                if ((Date.now() - (state.navLeavingAtMs || 0)) < 600) return;
                 var videoLink = target.closest('a[href*="/watch"], a[href*="/shorts/"], a[href*="/live/"]');
                 if (videoLink) {
                     var y = readCurrentScrollY();
@@ -3387,7 +3436,7 @@
                 }
                 var scrolling = isScrollingRecently();
                 if (!scrolling || state.adActive) {
-                    handleVideoAds();
+                    handleVideoAds(true);
                 }
                 if (state.segments && state.segments.length > 0) {
                     handleSponsorSegments();
