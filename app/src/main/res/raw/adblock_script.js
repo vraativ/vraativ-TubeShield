@@ -1634,19 +1634,75 @@
         return { str: '', bt: typeof body };
     }
 
-    function stripContentLength(headers) {
+    function bytesToHex(bytes, maxLen) {
+        if (!bytes) return '';
+        var n = Math.min(bytes.length || 0, maxLen || 8);
+        var out = '';
+        for (var i = 0; i < n; i++) {
+            var h = bytes[i].toString(16);
+            out += (h.length < 2 ? '0' + h : h);
+        }
+        return out;
+    }
+
+    function stripJsonPrefix(str) {
+        if (typeof str !== 'string') return '';
+        var s = str;
+        if (s.charCodeAt(0) === 0xFEFF) {
+            s = s.slice(1);
+        }
+        if (s.indexOf(")]}'") === 0) {
+            var nl = s.indexOf('\n');
+            if (nl !== -1) s = s.slice(nl + 1);
+        }
+        return s;
+    }
+
+    function decodeBytesMaybeCompressed(arrayBuf, contentEncoding) {
+        try {
+            var bytes = new Uint8Array(arrayBuf);
+            var enc = (contentEncoding || '').toLowerCase();
+            var isGzip = (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) || enc.indexOf('gzip') !== -1;
+            var isDeflate = !isGzip && enc.indexOf('deflate') !== -1;
+            var hex = bytesToHex(bytes, 8);
+            var len = bytes.length;
+            if ((isGzip || isDeflate) && typeof DecompressionStream === 'function' && typeof Response === 'function' && typeof Blob === 'function') {
+                var fmt = isGzip ? 'gzip' : 'deflate';
+                var ds = new DecompressionStream(fmt);
+                var stream = new Blob([bytes]).stream().pipeThrough(ds);
+                return new Response(stream).text().then(function (txt) {
+                    return { ok: true, str: stripJsonPrefix(txt), enc: fmt, len: len, hex: hex };
+                }).catch(function (e) {
+                    return { ok: false, str: '', enc: fmt, len: len, hex: hex, err: String(e && e.message || e).slice(0, 24) };
+                });
+            }
+            if (enc.indexOf('br') !== -1) {
+                return Promise.resolve({ ok: false, str: '', enc: 'br', len: len, hex: hex, err: 'br_unsupported' });
+            }
+            if (typeof TextDecoder === 'function') {
+                return Promise.resolve({ ok: true, str: stripJsonPrefix(new TextDecoder('utf-8').decode(bytes)), enc: enc || 'plain', len: len, hex: hex });
+            }
+            return Promise.resolve({ ok: false, str: '', enc: enc || 'nodec', len: len, hex: hex, err: 'no_decoder' });
+        } catch (e) {
+            return Promise.resolve({ ok: false, str: '', enc: '', len: 0, hex: '', err: String(e && e.message || e).slice(0, 24) });
+        }
+    }
+
+    function stripContentLength(headers, alsoStripEncoding) {
         if (!headers) return headers;
         try {
             if (typeof Headers !== 'undefined' && headers instanceof Headers) {
                 var h = new Headers(headers);
                 h.delete('content-length');
+                if (alsoStripEncoding) h.delete('content-encoding');
                 return h;
             }
             if (typeof headers === 'object' && !Array.isArray(headers)) {
                 var out = {};
                 var keys = Object.keys(headers);
                 for (var i = 0; i < keys.length; i++) {
-                    if (keys[i].toLowerCase() !== 'content-length') {
+                    var lk = keys[i].toLowerCase();
+                    if (lk !== 'content-length' && (!alsoStripEncoding || lk !== 'content-encoding')) {
                         out[keys[i]] = headers[keys[i]];
                     }
                 }
@@ -1899,6 +1955,7 @@
             }
         } catch (_e) {
             result.reason = 'parse_err';
+            result.err = String((_e && _e.message) || _e).slice(0, 28);
         }
         return result;
     }
@@ -2143,7 +2200,7 @@
                                     if (!status && processed.data) {
                                         status = extractPlayabilityStatus(processed.data);
                                     }
-                                    recordNetLog({
+                                    var logEntry = {
                                         t: Date.now(),
                                         p: getNetPath(reqUrl),
                                         c: (patchedMeta && patchedMeta.clientName) ? patchedMeta.clientName : '',
@@ -2155,7 +2212,15 @@
                                         bt: (patchedMeta && patchedMeta.bt) ? patchedMeta.bt : decodedBody.bt,
                                         why: (patchedMeta && patchedMeta.reason) ? patchedMeta.reason : 'skip',
                                         prm: (patchedMeta && patchedMeta.prm) ? patchedMeta.prm : ''
-                                    });
+                                    };
+                                    if (patchedMeta) {
+                                        if (patchedMeta.enc) logEntry.enc = patchedMeta.enc;
+                                        if (patchedMeta.ct) logEntry.ct = patchedMeta.ct;
+                                        if (patchedMeta.len) logEntry.len = patchedMeta.len;
+                                        if (patchedMeta.hex) logEntry.hex = patchedMeta.hex;
+                                        if (patchedMeta.err) logEntry.err = patchedMeta.err;
+                                    }
+                                    recordNetLog(logEntry);
                                 }
                                 return processed.response;
                             }).catch(function () {
@@ -2173,45 +2238,96 @@
                         patchInfo.bt = decodedBody.bt;
                         if (patchInfo.patched) {
                             var patchedInit = Object.assign({}, origArgs[1], { body: patchInfo.body });
-                            if (patchedInit.headers) patchedInit.headers = stripContentLength(patchedInit.headers);
+                            if (patchedInit.headers) patchedInit.headers = stripContentLength(patchedInit.headers, true);
                             var retryReqArgs = [origArgs[0], origArgs[1]];
                             return runFetchAndInspect([origArgs[0], patchedInit], patchInfo, retryReqArgs);
                         }
                         return runFetchAndInspect(origArgs, patchInfo, null);
-                    } else if (decodedBody.bt === 'blob' && origArgs[1] && origArgs[1].body && typeof origArgs[1].body.text === 'function') {
-                        return origArgs[1].body.text().then(function (bTxt) {
-                            var bPatch = patchNoAdRequestBody(reqUrl, bTxt, origJsonParse);
+                    } else if (decodedBody.bt === 'blob' && origArgs[1] && origArgs[1].body && typeof origArgs[1].body.arrayBuffer === 'function') {
+                        var bEnc = '';
+                        var bCt = '';
+                        try {
+                            if (origArgs[1].headers && typeof Headers !== 'undefined') {
+                                var bh = origArgs[1].headers instanceof Headers ? origArgs[1].headers : new Headers(origArgs[1].headers);
+                                bEnc = bh.get('content-encoding') || '';
+                                bCt = (bh.get('content-type') || '').slice(0, 24);
+                            }
+                        } catch (_bh) {}
+                        return origArgs[1].body.arrayBuffer().then(function (ab) {
+                            return decodeBytesMaybeCompressed(ab, bEnc);
+                        }).then(function (dec) {
+                            if (!dec.ok) {
+                                return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'dec_err', bt: 'blob', enc: dec.enc, ct: bCt, len: dec.len, hex: dec.hex, err: dec.err || '', prm: '' }, null);
+                            }
+                            var bPatch = patchNoAdRequestBody(reqUrl, dec.str, origJsonParse);
                             bPatch.bt = 'blob';
+                            bPatch.enc = dec.enc;
+                            if (bPatch.reason === 'parse_err') {
+                                bPatch.ct = bCt; bPatch.len = dec.len; bPatch.hex = dec.hex;
+                            }
                             if (bPatch.patched) {
                                 var bInit = Object.assign({}, origArgs[1], { body: bPatch.body });
-                                if (bInit.headers) bInit.headers = stripContentLength(bInit.headers);
+                                if (bInit.headers) bInit.headers = stripContentLength(bInit.headers, true);
                                 return runFetchAndInspect([origArgs[0], bInit], bPatch, [origArgs[0], origArgs[1]]);
                             }
                             return runFetchAndInspect(origArgs, bPatch, null);
-                        }).catch(function () {
-                            return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'blob_err', bt: 'blob', prm: '' }, null);
+                        }).catch(function (be) {
+                            return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'blob_err', bt: 'blob', ct: bCt, err: String(be && be.message || be).slice(0, 24), prm: '' }, null);
                         });
                     } else if (isReqObj && !(origArgs[1] && origArgs[1].body !== undefined && origArgs[1].body !== null)) {
                         var reqObj = origArgs[0];
+                        var reqBt = origArgs[1] ? 'req+init' : 'req';
+                        var rEnc = '';
+                        var rCt = '';
+                        try {
+                            if (reqObj.headers && typeof reqObj.headers.get === 'function') {
+                                rEnc = reqObj.headers.get('content-encoding') || '';
+                                rCt = (reqObj.headers.get('content-type') || '').slice(0, 24);
+                            }
+                        } catch (_rh) {}
                         try {
                             if (reqObj.method === 'POST' && !reqObj.bodyUsed && typeof reqObj.clone === 'function') {
                                 var reqRetryClone = reqObj.clone();
-                                return reqObj.clone().text().then(function (txt) {
-                                    var reqPatch = patchNoAdRequestBody(reqUrl, txt, origJsonParse);
-                                    reqPatch.bt = origArgs[1] ? 'req+init' : 'req';
+                                var readBufPromise = (typeof reqObj.clone().arrayBuffer === 'function')
+                                    ? reqObj.clone().arrayBuffer()
+                                    : reqObj.clone().text().then(function (t) { return new TextEncoder().encode(t).buffer; });
+                                return readBufPromise.then(function (ab) {
+                                    return decodeBytesMaybeCompressed(ab, rEnc);
+                                }).then(function (dec) {
+                                    if (!dec.ok) {
+                                        return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'dec_err', bt: reqBt, enc: dec.enc, ct: rCt, len: dec.len, hex: dec.hex, err: dec.err || '', prm: '' }, null);
+                                    }
+                                    var trimmed = dec.str ? dec.str.trim() : '';
+                                    if (!trimmed || (trimmed.charAt(0) !== '{' && trimmed.charAt(0) !== '[')) {
+                                        return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'non_json', bt: reqBt, enc: dec.enc, ct: rCt, len: dec.len, hex: dec.hex, prm: '' }, null);
+                                    }
+                                    var reqPatch = patchNoAdRequestBody(reqUrl, trimmed, origJsonParse);
+                                    reqPatch.bt = reqBt;
+                                    reqPatch.enc = dec.enc;
+                                    if (reqPatch.reason === 'parse_err') {
+                                        reqPatch.ct = rCt; reqPatch.len = dec.len; reqPatch.hex = dec.hex;
+                                    }
                                     if (reqPatch.patched) {
+                                        var mergedHeaders = null;
+                                        try {
+                                            if (typeof Headers !== 'undefined') {
+                                                mergedHeaders = new Headers((origArgs[1] && origArgs[1].headers) || reqObj.headers);
+                                                mergedHeaders.delete('content-length');
+                                                mergedHeaders.delete('content-encoding');
+                                            }
+                                        } catch (_mh) {}
                                         var reqInit = origArgs[1] ? Object.assign({}, origArgs[1], { body: reqPatch.body }) : { body: reqPatch.body };
-                                        if (reqInit.headers) reqInit.headers = stripContentLength(reqInit.headers);
+                                        if (mergedHeaders) reqInit.headers = mergedHeaders;
                                         var patchedReq = new Request(reqObj, reqInit);
                                         var retryReq = origArgs[1] ? new Request(reqRetryClone, origArgs[1]) : reqRetryClone;
                                         return runFetchAndInspect([patchedReq], reqPatch, [retryReq]);
                                     }
                                     return runFetchAndInspect(origArgs, reqPatch, null);
-                                }).catch(function () {
-                                    return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'req_err', bt: origArgs[1] ? 'req+init' : 'req', prm: '' }, null);
+                                }).catch(function (re) {
+                                    return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'req_err', bt: reqBt, enc: rEnc, ct: rCt, err: String(re && re.message || re).slice(0, 24), prm: '' }, null);
                                 });
                             } else {
-                                return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'req_' + String(reqObj.method || '') + (reqObj.bodyUsed ? '_used' : ''), bt: 'req', prm: '' }, null);
+                                return runFetchAndInspect(origArgs, { clientName: '', patched: false, reason: 'req_' + String(reqObj.method || '') + (reqObj.bodyUsed ? '_used' : ''), bt: reqBt, enc: rEnc, ct: rCt, prm: '' }, null);
                             }
                         } catch (_re) {}
                     } else {
