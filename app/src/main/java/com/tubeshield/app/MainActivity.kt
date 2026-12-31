@@ -2014,9 +2014,13 @@ class MainActivity :
 
     private fun ensureAdBlockEngineInjected(webView: WebView?) {
         val wv = webView ?: return
-        wv.evaluateJavascript("!!window.__tubeShieldBooted") { result ->
-            if (!isFinishing && !isDestroyed && result != "true") {
+        val goldEnabled = currentSettings.goldenThemeEnabled
+        val checkJs = "(function(){if(!window.__tubeShieldBooted)return 'missing';if($goldEnabled&&!document.getElementById('tubeshield-gold-css')){if(window.__tubeShieldEnsureThemes){window.__tubeShieldEnsureThemes();}return 'theme_sync';}return 'ok';})()"
+        wv.evaluateJavascript(checkJs) { result ->
+            if (!isFinishing && !isDestroyed && result == "\"missing\"") {
                 injectAdBlockEngine(wv)
+            } else if (!isFinishing && !isDestroyed && result == "\"theme_sync\"") {
+                pushConfigToWebView()
             }
         }
     }
@@ -3221,6 +3225,37 @@ class MainActivity :
 
     override fun onCheckUpdatesRequested() {
         checkForAppUpdates(manual = true)
+    }
+
+    override fun onCopyDiagnosticsRequested() {
+        copyDiagnosticsToClipboard()
+    }
+
+    private fun copyDiagnosticsToClipboard() {
+        val appVersion = com.tubeshield.app.update.AppUpdater.getCurrentVersionName(this)
+        val s = currentSettings
+        val recent = prefsManager.getRecentEvents().take(10).joinToString("\n") {
+            "  [${it.type}] ${it.label}"
+        }
+        val diagJs = "(function(){return window.__tubeShieldGetDiag ? window.__tubeShieldGetDiag() : '{}';})()"
+        binding.webView.evaluateJavascript(diagJs) { raw ->
+            val decoded = try {
+                if (raw.isNullOrBlank() || raw == "null") "{}"
+                else org.json.JSONTokener(raw).nextValue()?.toString() ?: raw
+            } catch (_: Exception) {
+                raw ?: "{}"
+            }
+            val report = buildString {
+                appendLine("TubeShield v$appVersion Diagnostics")
+                appendLine("settings: master=${s.masterEnabled} req=${s.blockAdRequestsAndBanners} autoSkip=${s.autoSkipVideoAds} deepJson=${s.deepJsonAdStripping} gold=${s.goldenThemeEnabled} dark=${s.darkModeEnabled} audioOnly=${s.audioOnlyMode} boost=${s.volumeBoostPercent}")
+                appendLine("webview: $decoded")
+                appendLine("recent:")
+                append(if (recent.isBlank()) "  (none)" else recent)
+            }
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("TubeShield Debug", report))
+            Toast.makeText(this, "Debug info copied", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun maybeCheckForUpdatesOnLaunch() {
