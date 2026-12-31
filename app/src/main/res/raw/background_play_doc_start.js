@@ -192,7 +192,7 @@
                 window.__tubeShieldDeepJsonStrip = true;
             }
 
-            var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams', 'adBreakParams'];
+            var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams', 'adBreakParams', 'adBreakUrl'];
 
             function isDeepJsonStripEnabled() {
                 if (window.__tubeShieldState &&
@@ -204,9 +204,69 @@
                 return window.__tubeShieldDeepJsonStrip !== false;
             }
 
-            function stripAdFieldsEarly(obj) {
+            function extractUrlStringEarly(input) {
+                if (typeof input === 'string') return input;
+                if (!input) return '';
+                try {
+                    if (typeof input.url === 'string') return input.url;
+                    if (typeof input.href === 'string') return input.href;
+                    if (typeof URL !== 'undefined' && input instanceof URL) return input.href;
+                } catch (_e) {}
+                return '';
+            }
+
+            function parseJsonWithXssiEarly(rawText, parseFn) {
+                var prefix = '';
+                var body = rawText;
+                if (typeof rawText === 'string' && rawText.indexOf(")]}'") === 0) {
+                    var nl = rawText.indexOf('\n');
+                    if (nl !== -1) {
+                        prefix = rawText.slice(0, nl + 1);
+                        body = rawText.slice(nl + 1);
+                    }
+                }
+                return {
+                    prefix: prefix,
+                    data: parseFn(body)
+                };
+            }
+
+            function looksLikePlayerPayloadEarly(obj) {
                 if (!obj || typeof obj !== 'object') return false;
+                if (Array.isArray(obj)) {
+                    if (obj.length === 0 || obj.length > 16) return false;
+                    for (var i = 0; i < obj.length; i++) {
+                        var item = obj[i];
+                        if (item && typeof item === 'object' &&
+                            (item.playerResponse || item.adPlacements || item.playerAds || item.adSlots)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                if (obj.videoDetails || obj.streamingData || obj.playabilityStatus || obj.playerResponse) {
+                    return true;
+                }
+                if (obj.response && typeof obj.response === 'object' && obj.response.playerResponse) {
+                    return true;
+                }
+                return false;
+            }
+
+            function stripAdFieldsEarly(obj, depth) {
+                if (!obj || typeof obj !== 'object') return false;
+                var d = depth || 0;
+                if (d > 4) return false;
                 var stripped = false;
+                if (Array.isArray(obj)) {
+                    var len = Math.min(obj.length, 16);
+                    for (var a = 0; a < len; a++) {
+                        if (obj[a] && typeof obj[a] === 'object' && stripAdFieldsEarly(obj[a], d + 1)) {
+                            stripped = true;
+                        }
+                    }
+                    return stripped;
+                }
                 for (var i = 0; i < AD_KEYS.length; i++) {
                     var key = AD_KEYS[i];
                     if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key]) {
@@ -219,8 +279,24 @@
                         }
                     }
                 }
+                if (obj.playerConfig && typeof obj.playerConfig === 'object') {
+                    if (Object.prototype.hasOwnProperty.call(obj.playerConfig, 'adBreakParams') && obj.playerConfig.adBreakParams) {
+                        delete obj.playerConfig.adBreakParams;
+                        stripped = true;
+                    }
+                }
                 if (obj.playerResponse && typeof obj.playerResponse === 'object' && obj.playerResponse !== obj) {
-                    if (stripAdFieldsEarly(obj.playerResponse)) {
+                    if (stripAdFieldsEarly(obj.playerResponse, d + 1)) {
+                        stripped = true;
+                    }
+                }
+                if (obj.response && typeof obj.response === 'object' && obj.response !== obj && obj.response.playerResponse) {
+                    if (stripAdFieldsEarly(obj.response.playerResponse, d + 1)) {
+                        stripped = true;
+                    }
+                }
+                if (obj.args && typeof obj.args === 'object' && obj.args.raw_player_response && typeof obj.args.raw_player_response === 'object') {
+                    if (stripAdFieldsEarly(obj.args.raw_player_response, d + 1)) {
                         stripped = true;
                     }
                 }
@@ -229,8 +305,11 @@
 
             function shouldInspectPlayerUrlEarly(url) {
                 if (!url || typeof url !== 'string') return false;
-                return url.indexOf('/youtubei/v1/player') !== -1 &&
-                    url.indexOf('/ad_break') === -1;
+                if (url.indexOf('/ad_break') !== -1) return false;
+                return url.indexOf('/youtubei/v1/player') !== -1 ||
+                    url.indexOf('/youtubei/v1/watch') !== -1 ||
+                    url.indexOf('/youtubei/v1/reel/reel_item_watch') !== -1 ||
+                    url.indexOf('pbj=1') !== -1;
             }
 
             function notifyFormatCapture(data) {
@@ -471,6 +550,32 @@
                 }
             } catch (_e) {}
 
+            var origJsonParse = JSON.parse;
+            try {
+                JSON.parse = function () {
+                    var parsed = origJsonParse.apply(this, arguments);
+                    if (parsed && typeof parsed === 'object' && isDeepJsonStripEnabled() && looksLikePlayerPayloadEarly(parsed)) {
+                        stripAdFieldsEarly(parsed);
+                    }
+                    return parsed;
+                };
+            } catch (_e) {}
+
+            // Hook Response.prototype.json for cached/ServiceWorker responses that bypass window.fetch
+            try {
+                if (typeof Response !== 'undefined' && Response.prototype && typeof Response.prototype.json === 'function') {
+                    var origRespJson = Response.prototype.json;
+                    Response.prototype.json = function () {
+                        return origRespJson.apply(this, arguments).then(function (data) {
+                            if (data && typeof data === 'object' && isDeepJsonStripEnabled() && looksLikePlayerPayloadEarly(data)) {
+                                stripAdFieldsEarly(data);
+                            }
+                            return data;
+                        });
+                    };
+                }
+            } catch (_e) {}
+
             // Hook window.fetch before YouTube caches a reference
             if (typeof window.fetch === 'function') {
                 var origFetch = window.fetch;
@@ -479,8 +584,7 @@
                     var reqUrl = '';
                     var reqBodyStr = '';
                     try {
-                        if (typeof args[0] === 'string') reqUrl = args[0];
-                        else if (args[0] && typeof args[0].url === 'string') reqUrl = args[0].url;
+                        reqUrl = extractUrlStringEarly(args[0]);
                         if (args[1] && typeof args[1].body === 'string') reqBodyStr = args[1].body;
                     } catch (_e) {}
 
@@ -526,13 +630,16 @@
                         try {
                             var cloned = response.clone();
                             var contentType = (cloned.headers.get('content-type') || '').toLowerCase();
-                            if (contentType.indexOf('application/json') === -1) {
+                            if (contentType.indexOf('json') === -1 && contentType.indexOf('javascript') === -1) {
                                 return response;
                             }
-                            return cloned.json().then(function (data) {
+                            return cloned.text().then(function (rawText) {
+                                if (!rawText) return response;
+                                var parsedInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
+                                var data = parsedInfo.data;
                                 notifyFormatCapture(data);
                                 if (isDeepJsonStripEnabled() && stripAdFieldsEarly(data)) {
-                                    var bodyStr = JSON.stringify(data);
+                                    var bodyStr = parsedInfo.prefix + JSON.stringify(data);
                                     var newHeaders = new Headers(response.headers);
                                     newHeaders.delete('content-length');
                                     newHeaders.delete('content-encoding');
@@ -563,9 +670,33 @@
                 var origResponseText = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
                 var origResponse = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response');
 
+                function stripXhrTextEarly(xhr, raw) {
+                    if (xhr.__tsRawLen === raw.length &&
+                        xhr.__tsCachedUrl === xhr.__tsUrl &&
+                        typeof xhr.__tsCachedText === 'string') {
+                        return xhr.__tsCachedText;
+                    }
+                    try {
+                        var parsedInfo = parseJsonWithXssiEarly(raw, origJsonParse);
+                        var parsed = parsedInfo.data;
+                        notifyFormatCapture(parsed);
+                        var outText = raw;
+                        if (isDeepJsonStripEnabled() && stripAdFieldsEarly(parsed)) {
+                            outText = parsedInfo.prefix + JSON.stringify(parsed);
+                        }
+                        xhr.__tsRawLen = raw.length;
+                        xhr.__tsCachedUrl = xhr.__tsUrl;
+                        xhr.__tsCachedText = outText;
+                        return outText;
+                    } catch (_e) {
+                        return raw;
+                    }
+                }
+
                 XMLHttpRequest.prototype.open = function (method, url) {
-                    this.__tsUrl = typeof url === 'string' ? url : '';
+                    this.__tsUrl = extractUrlStringEarly(url);
                     this.__tsRawLen = -1;
+                    this.__tsCachedUrl = '';
                     this.__tsCachedText = null;
                     return origOpen.apply(this, arguments);
                 };
@@ -579,20 +710,7 @@
                                 shouldInspectPlayerUrlEarly(this.__tsUrl) &&
                                 typeof raw === 'string' &&
                                 raw.length > 0) {
-                                if (this.__tsRawLen === raw.length && typeof this.__tsCachedText === 'string') {
-                                    return this.__tsCachedText;
-                                }
-                                try {
-                                    var parsed = JSON.parse(raw);
-                                    notifyFormatCapture(parsed);
-                                    var outText = raw;
-                                    if (isDeepJsonStripEnabled() && stripAdFieldsEarly(parsed)) {
-                                        outText = JSON.stringify(parsed);
-                                    }
-                                    this.__tsRawLen = raw.length;
-                                    this.__tsCachedText = outText;
-                                    return outText;
-                                } catch (_e) {}
+                                return stripXhrTextEarly(this, raw);
                             }
                             return raw;
                         }
@@ -604,12 +722,14 @@
                         configurable: true,
                         get: function () {
                             var raw = origResponse.get.call(this);
-                            if (this.readyState === 4 &&
-                                shouldInspectPlayerUrlEarly(this.__tsUrl) &&
-                                raw && typeof raw === 'object') {
-                                notifyFormatCapture(raw);
-                                if (isDeepJsonStripEnabled()) {
-                                    stripAdFieldsEarly(raw);
+                            if (this.readyState === 4 && shouldInspectPlayerUrlEarly(this.__tsUrl)) {
+                                if (raw && typeof raw === 'object') {
+                                    notifyFormatCapture(raw);
+                                    if (isDeepJsonStripEnabled()) {
+                                        stripAdFieldsEarly(raw);
+                                    }
+                                } else if (typeof raw === 'string' && raw.length > 0) {
+                                    return stripXhrTextEarly(this, raw);
                                 }
                             }
                             return raw;

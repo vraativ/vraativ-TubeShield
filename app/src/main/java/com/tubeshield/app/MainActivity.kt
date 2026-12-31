@@ -48,6 +48,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -713,6 +715,11 @@ class MainActivity :
         try {
             unregisterReceiver(playbackControlReceiver)
         } catch (_: Exception) {}
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) {
+            try {
+                ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(null)
+            } catch (_: Exception) {}
+        }
         binding.webView.apply {
             stopLoading()
             removeJavascriptInterface(JS_BRIDGE_NAME)
@@ -1265,6 +1272,33 @@ class MainActivity :
         }
     }
 
+    private fun interceptNetworkRequest(request: WebResourceRequest?): WebResourceResponse? {
+        val settings = currentSettings
+        val url = request?.url?.toString()
+        if (settings.audioOnlyMode && url != null) {
+            val blockMedia = audioOnlyWebFallbackVideoId != currentVideoId || currentVideoId.isBlank()
+            if (DataSaverHelper.shouldBlockForDataSaver(
+                    rawUrl = url,
+                    audioOnlyEnabled = true,
+                    blockMediaStreams = blockMedia,
+                    blockImages = settings.dataSaverBlockImages,
+                    blockVideoOnly = true
+                )
+            ) {
+                return AdBlockEngine.createEmptyResponse(isJson = false)
+            }
+        }
+        if (settings.masterEnabled && settings.blockAdRequestsAndBanners) {
+            val decision = AdBlockEngine.evaluateUrl(url)
+            if (decision.blocked) {
+                prefsManager.recordNetworkBlock(decision.reason)
+                scheduleBadgeUpdate()
+                return AdBlockEngine.createEmptyResponse(decision.isJsonResponse, decision.failFastStatus)
+            }
+        }
+        return null
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         val wv = binding.webView
@@ -1348,6 +1382,21 @@ class MainActivity :
             } catch (_: Exception) {}
         }
 
+        // Route YouTube Service Worker requests through the same ad-block/data-saver filter
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+        ) {
+            try {
+                ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+                    object : ServiceWorkerClientCompat() {
+                        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                            return interceptNetworkRequest(request)
+                        }
+                    }
+                )
+            } catch (_: Exception) {}
+        }
+
         wv.addJavascriptInterface(AdBlockBridge(this), JS_BRIDGE_NAME)
 
         wv.webViewClient = object : WebViewClient() {
@@ -1356,30 +1405,7 @@ class MainActivity :
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
-                val settings = currentSettings
-                val url = request?.url?.toString()
-                if (settings.audioOnlyMode && url != null) {
-                    val blockMedia = audioOnlyWebFallbackVideoId != currentVideoId || currentVideoId.isBlank()
-                    if (DataSaverHelper.shouldBlockForDataSaver(
-                            rawUrl = url,
-                            audioOnlyEnabled = true,
-                            blockMediaStreams = blockMedia,
-                            blockImages = settings.dataSaverBlockImages,
-                            blockVideoOnly = true
-                        )
-                    ) {
-                        return AdBlockEngine.createEmptyResponse(isJson = false)
-                    }
-                }
-                if (settings.masterEnabled && settings.blockAdRequestsAndBanners) {
-                    val decision = AdBlockEngine.evaluateUrl(url)
-                    if (decision.blocked) {
-                        prefsManager.recordNetworkBlock(decision.reason)
-                        scheduleBadgeUpdate()
-                        return AdBlockEngine.createEmptyResponse(decision.isJsonResponse, decision.failFastStatus)
-                    }
-                }
-                return super.shouldInterceptRequest(view, request)
+                return interceptNetworkRequest(request) ?: super.shouldInterceptRequest(view, request)
             }
 
             override fun shouldOverrideUrlLoading(

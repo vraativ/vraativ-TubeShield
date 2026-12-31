@@ -120,7 +120,11 @@ a[href*="/pagead/aclk"] {
 
 /* Keep YouTube player clean when ad classes flicker briefly */
 .html5-video-player.ad-showing .ytp-ad-player-overlay-instream-info,
-.html5-video-player.ad-showing .ytp-ad-survey-player-overlay-view-model {
+.html5-video-player.ad-showing .ytp-ad-survey-player-overlay-view-model,
+.html5-video-player.ad-showing .ytp-ad-preview-container,
+.html5-video-player.ad-showing .ytp-ad-simple-ad-badge,
+.html5-video-player.ad-showing .ytp-ad-persistent-progress-bar-container,
+.html5-video-player.ad-showing .ytp-ad-text {
     opacity: 0 !important;
     pointer-events: none !important;
 }
