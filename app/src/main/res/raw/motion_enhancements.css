@@ -48,7 +48,13 @@
         transform 0.20s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Isolate feed cards to stop scroll-time layout/paint cascades */
+/* Isolate feed cards to stop scroll-time layout/paint cascades and eliminate tap delay */
+a,
+button,
+ytm-rich-item-renderer {
+    touch-action: manipulation;
+}
+
 ytm-video-with-context-renderer,
 ytm-compact-video-renderer {
     contain: layout style;
