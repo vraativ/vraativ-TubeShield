@@ -195,6 +195,36 @@
             var AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakUrl'];
             var NO_AD_PARAMS = 'eAFgAQ';
             var noAdFallbackIds = {};
+
+            function getNetPathEarly(url) {
+                if (!url || typeof url !== 'string') return '';
+                var q = url.indexOf('?');
+                var base = q !== -1 ? url.slice(0, q) : url;
+                var idx = base.indexOf('/youtubei/');
+                if (idx !== -1) return base.slice(idx);
+                return base.length > 64 ? base.slice(base.length - 64) : base;
+            }
+
+            function recordNetLogEarly(entry) {
+                try {
+                    if (!Array.isArray(window.__tsNetLog)) {
+                        window.__tsNetLog = [];
+                    }
+                    window.__tsNetLog.push(entry);
+                    if (window.__tsNetLog.length > 10) {
+                        window.__tsNetLog.shift();
+                    }
+                } catch (_e) {}
+            }
+
+            function isMwebClientEarly(clientName) {
+                return clientName === 'MWEB' || clientName === 2;
+            }
+
+            function isWebOrMwebClientEarly(clientName) {
+                return clientName === 'MWEB' || clientName === 'WEB' || clientName === 2 || clientName === 1;
+            }
+
             var nativeRequestUrlGetter = null;
             try {
                 if (typeof Request !== 'undefined' && Request.prototype) {
@@ -343,7 +373,7 @@
             }
 
             function patchNoAdRequestBodyEarly(url, rawBody, parseFn) {
-                var result = { body: rawBody, patched: false, videoId: '' };
+                var result = { body: rawBody, patched: false, videoId: '', clientName: '' };
                 if (!rawBody || typeof rawBody !== 'string') return result;
                 if (!isDeepJsonStripEnabled()) return result;
                 if (rawBody.indexOf('contentPlaybackContext') === -1) return result;
@@ -351,10 +381,11 @@
                     var payload = parseFn(rawBody);
                     if (!payload || typeof payload !== 'object') return result;
                     var clientName = payload.context && payload.context.client && payload.context.client.clientName;
+                    result.clientName = clientName === undefined || clientName === null ? '' : String(clientName);
                     var isGetWatch = url.indexOf('/youtubei/v1/get_watch') !== -1;
                     if (isGetWatch) {
                         var pr = payload.playerRequest;
-                        if (clientName === 'MWEB' && pr && typeof pr === 'object' &&
+                        if (isMwebClientEarly(clientName) && pr && typeof pr === 'object' &&
                             pr.playbackContext && pr.playbackContext.contentPlaybackContext) {
                             var vid = (typeof pr.videoId === 'string') ? pr.videoId : '';
                             if (vid && noAdFallbackIds[vid]) return result;
@@ -368,7 +399,7 @@
                         }
                     } else if (url.indexOf('/youtubei/v1/player') !== -1) {
                         var cpc = payload.playbackContext && payload.playbackContext.contentPlaybackContext;
-                        if ((clientName === 'MWEB' || clientName === 'WEB') && cpc && typeof cpc === 'object') {
+                        if (isWebOrMwebClientEarly(clientName) && cpc && typeof cpc === 'object') {
                             var pvid = (typeof payload.videoId === 'string') ? payload.videoId : '';
                             if (pvid && noAdFallbackIds[pvid]) return result;
                             if (typeof payload.params === 'string' && payload.params.indexOf('YAHIAQ') === 0) return result;
@@ -794,32 +825,58 @@
                                 if (contentType.indexOf('json') === -1 && contentType.indexOf('javascript') === -1) {
                                     return response;
                                 }
-                                return cloned.text().then(function (rawText) {
-                                    if (!rawText) return response;
-                                    // If no-ad outbound params ever cause ERROR/UNPLAYABLE, fall back once cleanly
-                                    if (patchedMeta && patchedMeta.patched && retryArgs) {
-                                        try {
-                                            var checkInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
-                                            var status = extractPlayabilityStatusEarly(checkInfo.data);
-                                            if (status === 'ERROR' || status === 'UNPLAYABLE') {
-                                                if (patchedMeta.videoId) {
-                                                    noAdFallbackIds[patchedMeta.videoId] = true;
-                                                }
-                                                return origFetch.apply(self, retryArgs).then(function (retryResp) {
-                                                    try {
-                                                        var rc = retryResp.clone();
-                                                        return rc.text().then(function (rTxt) {
-                                                            return processPlayerResponseEarly(retryResp, rTxt).response;
-                                                        }).catch(function () { return retryResp; });
-                                                    } catch (_re) {
-                                                        return retryResp;
+                                    return cloned.text().then(function (rawText) {
+                                        if (!rawText) return response;
+                                        var hadAdKeys = textMightContainAdKeys(rawText);
+                                        var status = '';
+                                        // If no-ad outbound params ever cause ERROR/UNPLAYABLE, fall back once cleanly
+                                        if (patchedMeta && patchedMeta.patched && retryArgs) {
+                                            try {
+                                                var checkInfo = parseJsonWithXssiEarly(rawText, origJsonParse);
+                                                status = extractPlayabilityStatusEarly(checkInfo.data);
+                                                if (status === 'ERROR' || status === 'UNPLAYABLE') {
+                                                    if (patchedMeta.videoId) {
+                                                        noAdFallbackIds[patchedMeta.videoId] = true;
                                                     }
-                                                });
+                                                    recordNetLogEarly({
+                                                        t: Date.now(),
+                                                        p: getNetPathEarly(reqUrl),
+                                                        c: patchedMeta.clientName || '',
+                                                        pa: 1,
+                                                        st: status,
+                                                        ak: hadAdKeys ? 1 : 0,
+                                                        r: 1
+                                                    });
+                                                    return origFetch.apply(self, retryArgs).then(function (retryResp) {
+                                                        try {
+                                                            var rc = retryResp.clone();
+                                                            return rc.text().then(function (rTxt) {
+                                                                return processPlayerResponseEarly(retryResp, rTxt).response;
+                                                            }).catch(function () { return retryResp; });
+                                                        } catch (_re) {
+                                                            return retryResp;
+                                                        }
+                                                    });
+                                                }
+                                            } catch (_ce) {}
+                                        }
+                                        var processed = processPlayerResponseEarly(response, rawText);
+                                        if (shouldPatchNoAdOutboundUrlEarly(reqUrl)) {
+                                            if (!status && processed.data) {
+                                                status = extractPlayabilityStatusEarly(processed.data);
                                             }
-                                        } catch (_ce) {}
-                                    }
-                                    return processPlayerResponseEarly(response, rawText).response;
-                                }).catch(function () {
+                                            recordNetLogEarly({
+                                                t: Date.now(),
+                                                p: getNetPathEarly(reqUrl),
+                                                c: (patchedMeta && patchedMeta.clientName) ? patchedMeta.clientName : '',
+                                                pa: (patchedMeta && patchedMeta.patched) ? 1 : 0,
+                                                st: status || String(response.status || ''),
+                                                ak: hadAdKeys ? 1 : 0,
+                                                r: 0
+                                            });
+                                        }
+                                        return processed.response;
+                                    }).catch(function () {
                                     return response;
                                 });
                             } catch (_e) {
@@ -913,6 +970,15 @@
                 XMLHttpRequest.prototype.send = function (body) {
                     if (typeof body === 'string' && shouldPatchNoAdOutboundUrlEarly(this.__tsUrl)) {
                         var patchInfo = patchNoAdRequestBodyEarly(this.__tsUrl, body, origJsonParse);
+                        recordNetLogEarly({
+                            t: Date.now(),
+                            p: getNetPathEarly(this.__tsUrl),
+                            c: patchInfo.clientName || '',
+                            pa: patchInfo.patched ? 1 : 0,
+                            st: 'xhr',
+                            ak: 0,
+                            r: 0
+                        });
                         if (patchInfo.patched) {
                             return origSend.call(this, patchInfo.body);
                         }

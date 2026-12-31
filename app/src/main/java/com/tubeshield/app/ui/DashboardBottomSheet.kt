@@ -39,6 +39,7 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
         fun onCheckUpdatesRequested()
         fun onWatchHistoryRequested()
         fun getWatchHistoryCount(): Int
+        fun onCopyDiagnosticsRequested()
     }
 
     private var _binding: BottomSheetDashboardBinding? = null
@@ -603,6 +604,10 @@ class DashboardBottomSheet : BottomSheetDialogFragment() {
 
         val currentVersion = com.tubeshield.app.update.AppUpdater.getCurrentVersionName(requireContext())
         b.tvAppVersion.text = getString(R.string.version_label, currentVersion)
+        b.tvAppVersion.setOnClickListener { v ->
+            hapticTick(v)
+            callback?.onCopyDiagnosticsRequested()
+        }
         b.btnCheckUpdates.setOnClickListener { v ->
             hapticTick(v)
             callback?.onCheckUpdatesRequested()
