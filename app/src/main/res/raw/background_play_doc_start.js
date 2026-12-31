@@ -307,7 +307,6 @@
                 if (!url || typeof url !== 'string') return false;
                 if (url.indexOf('/ad_break') !== -1) return false;
                 return url.indexOf('/youtubei/v1/player') !== -1 ||
-                    url.indexOf('/youtubei/v1/watch') !== -1 ||
                     url.indexOf('/youtubei/v1/reel/reel_item_watch') !== -1 ||
                     url.indexOf('pbj=1') !== -1;
             }

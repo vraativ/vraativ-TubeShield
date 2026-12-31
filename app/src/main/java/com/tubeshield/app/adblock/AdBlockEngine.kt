@@ -9,7 +9,8 @@ data class BlockDecision(
     val blocked: Boolean,
     val reason: String = "",
     val isJsonResponse: Boolean = false,
-    val failFastStatus: Int = 204
+    val failFastStatus: Int = 204,
+    val jsBody: String? = null
 )
 
 /**
@@ -122,6 +123,9 @@ object AdBlockEngine {
         // 1. Exact or subdomain match against known ad/tracker domains
         val matchedDomain = findBlockedDomain(host)
         if (matchedDomain != null) {
+            if (matchedDomain == "doubleclick.net" && path == "/instream/ad_status.js") {
+                return BlockDecision(true, "doubleclick (ad_status)", jsBody = AD_STATUS_STUB_JS)
+            }
             return BlockDecision(true, matchedDomain)
         }
 
@@ -183,17 +187,65 @@ object AdBlockEngine {
         return isYouTubeHost(host) || host == "youtu.be"
     }
 
-    fun createEmptyResponse(isJson: Boolean = false, statusCode: Int = 204): WebResourceResponse {
+    private const val AD_STATUS_STUB_JS = "window.google_ad_status = 1;"
+
+    fun isTrustedCorsOrigin(origin: String?): Boolean {
+        if (origin.isNullOrBlank()) return false
+        val uri = try {
+            URI(origin)
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+        if (scheme != "https") return false
+        if (!uri.rawUserInfo.isNullOrEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        if (!uri.rawPath.isNullOrEmpty() && uri.rawPath != "/") return false
+        if (!uri.rawQuery.isNullOrEmpty() || !uri.rawFragment.isNullOrEmpty()) return false
+        val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return false
+        return isYouTubeHost(host)
+    }
+
+    fun buildCorsHeaders(requestOrigin: String?): Map<String, String> {
+        return if (isTrustedCorsOrigin(requestOrigin)) {
+            mapOf(
+                "Cache-Control" to "no-store",
+                "Access-Control-Allow-Origin" to requestOrigin!!,
+                "Access-Control-Allow-Credentials" to "true",
+                "Vary" to "Origin"
+            )
+        } else {
+            mapOf(
+                "Cache-Control" to "no-store",
+                "Access-Control-Allow-Origin" to "*"
+            )
+        }
+    }
+
+    fun createEmptyResponse(
+        isJson: Boolean = false,
+        statusCode: Int = 204,
+        requestOrigin: String? = null,
+        jsBody: String? = null
+    ): WebResourceResponse {
+        val headers = buildCorsHeaders(requestOrigin)
+        if (jsBody != null) {
+            return WebResourceResponse(
+                "application/javascript",
+                "UTF-8",
+                200,
+                "OK",
+                headers,
+                ByteArrayInputStream(jsBody.toByteArray(Charsets.UTF_8))
+            )
+        }
         if (isJson) {
             return WebResourceResponse(
                 "application/json",
                 "UTF-8",
                 200,
                 "OK",
-                mapOf(
-                    "Cache-Control" to "no-store",
-                    "Access-Control-Allow-Origin" to "*"
-                ),
+                headers,
                 ByteArrayInputStream("{}".toByteArray(Charsets.UTF_8))
             )
         }
@@ -204,10 +256,7 @@ object AdBlockEngine {
             "UTF-8",
             code,
             reason,
-            mapOf(
-                "Cache-Control" to "no-store",
-                "Access-Control-Allow-Origin" to "*"
-            ),
+            headers,
             ByteArrayInputStream(ByteArray(0))
         )
     }
