@@ -56,7 +56,6 @@ object AdBlockEngine {
     private val youtubeAdPaths: List<String> = listOf(
         "/pagead/",
         "/api/stats/ads",
-        "/api/stats/atr",
         "/get_midroll_info",
         "/youtubei/v1/player/ad_break",
         "/ptracking",
