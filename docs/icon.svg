@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="TubeShield logo">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="63%">
+      <stop offset="0%" stop-color="#36280E"/>
+      <stop offset="48%" stop-color="#191309"/>
+      <stop offset="100%" stop-color="#080706"/>
+    </radialGradient>
+    <linearGradient id="bevel" x1="28" y1="32" x2="80" y2="75" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF7CC"/>
+      <stop offset="28%" stop-color="#F8CE4E"/>
+      <stop offset="65%" stop-color="#C98A12"/>
+      <stop offset="88%" stop-color="#7D4F06"/>
+      <stop offset="100%" stop-color="#F0BC3A"/>
+    </linearGradient>
+    <linearGradient id="face" x1="30" y1="34" x2="76" y2="73" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFEFA3"/>
+      <stop offset="26%" stop-color="#F7C73E"/>
+      <stop offset="56%" stop-color="#E09E1B"/>
+      <stop offset="82%" stop-color="#B37209"/>
+      <stop offset="100%" stop-color="#E7AE2A"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="54" y1="36" x2="54" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="play" x1="47" y1="43" x2="63" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2E2514"/>
+      <stop offset="50%" stop-color="#110E08"/>
+      <stop offset="100%" stop-color="#060504"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="url(#bg)"/>
+  <circle cx="54" cy="54" r="36" fill="none" stroke="#F5C542" stroke-opacity="0.10" stroke-width="1"/>
+  <circle cx="54" cy="54" r="44" fill="none" stroke="#F5C542" stroke-opacity="0.05" stroke-width="0.8"/>
+  <path fill="#000000" fill-opacity="0.55" d="M34.5,37.0 L73.5,37.0 C79.5,37.0 83.2,40.7 83.7,46.7 C84.1,51.0 84.1,60.0 83.7,64.3 C83.2,70.3 79.5,74.0 73.5,74.0 L34.5,74.0 C28.5,74.0 24.8,70.3 24.3,64.3 C23.9,60.0 23.9,51.0 24.3,46.7 C24.8,40.7 28.5,37.0 34.5,37.0 Z"/>
+  <path fill="url(#bevel)" d="M34.5,33.5 L73.5,33.5 C79.8,33.5 83.6,37.3 84.2,43.6 C84.6,48.2 84.6,59.8 84.2,64.4 C83.6,70.7 79.8,74.5 73.5,74.5 L34.5,74.5 C28.2,74.5 24.4,70.7 23.8,64.4 C23.4,59.8 23.4,48.2 23.8,43.6 C24.4,37.3 28.2,33.5 34.5,33.5 Z"/>
+  <path fill="url(#face)" d="M35.2,35.3 L72.8,35.3 C78.5,35.3 81.9,38.7 82.4,44.4 C82.8,48.8 82.8,59.2 82.4,63.6 C81.9,69.3 78.5,72.7 72.8,72.7 L35.2,72.7 C29.5,72.7 26.1,69.3 25.6,63.6 C25.2,59.2 25.2,48.8 25.6,44.4 C26.1,38.7 29.5,35.3 35.2,35.3 Z"/>
+  <path fill="url(#sheen)" d="M35.5,36.2 L72.5,36.2 C77.6,36.2 80.7,39.2 81.2,44.3 L81.4,46.6 C71.0,51.2 44.0,52.8 26.3,47.8 L26.5,44.3 C27.0,39.2 30.2,36.2 35.5,36.2 Z"/>
+  <path fill="none" stroke="#FFF7CC" stroke-opacity="0.35" stroke-width="0.65" d="M35.2,35.3 L72.8,35.3 C78.5,35.3 81.9,38.7 82.4,44.4 C82.8,48.8 82.8,59.2 82.4,63.6 C81.9,69.3 78.5,72.7 72.8,72.7 L35.2,72.7 C29.5,72.7 26.1,69.3 25.6,63.6 C25.2,59.2 25.2,48.8 25.6,44.4 C26.1,38.7 29.5,35.3 35.2,35.3 Z"/>
+  <path fill="#FFF0B3" fill-opacity="0.45" d="M47.6,45.8 C47.6,44.8 48.7,44.2 49.6,44.7 L65.2,53.9 C66.1,54.4 66.1,55.7 65.2,56.2 L49.6,65.4 C48.7,65.9 47.6,65.3 47.6,64.3 Z"/>
+  <path fill="url(#play)" d="M47.2,44.7 C47.2,43.6 48.4,43.0 49.3,43.5 L65.0,52.8 C65.9,53.3 65.9,54.7 65.0,55.2 L49.3,64.5 C48.4,65.0 47.2,64.4 47.2,63.3 Z"/>
+  <path fill="#FFFBE0" fill-opacity="0.92" d="M78.0,29.5 L79.0,32.7 L82.2,33.7 L79.0,34.7 L78.0,37.9 L77.0,34.7 L73.8,33.7 L77.0,32.7 Z"/>
+  <path fill="#FFEFA3" fill-opacity="0.72" d="M30.0,68.8 L30.6,70.8 L32.6,71.4 L30.6,72.0 L30.0,74.0 L29.4,72.0 L27.4,71.4 L29.4,70.8 Z"/>
+</svg>
