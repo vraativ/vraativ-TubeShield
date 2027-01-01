@@ -2,6 +2,10 @@
 
 A lightweight Android (Kotlin + Material 3) YouTube client wrapper with multi-layer ad blocking and SponsorBlock integration.
 
+- **Official Download Page:** https://vraativ.github.io/vraativ-TubeShield/
+- **Latest Signed APK (always newest):** https://github.com/vraativ/vraativ-TubeShield/releases/latest
+- **Search keyword:** `vraativ tubeshield`
+
 ## Features
 
 - **Network Request Blocking (`AdBlockEngine`)**

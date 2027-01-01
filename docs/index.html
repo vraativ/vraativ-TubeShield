@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>TubeShield by vraativ — Ad-Free YouTube Android App (APK Download)</title>
+  <meta name="description" content="Download TubeShield by vraativ (latest Android APK). Lightweight YouTube wrapper with multi-layer ad blocking, SponsorBlock, background audio, gallery downloads, Shorts controls, and in-app updates.">
+  <meta name="keywords" content="TubeShield, vraativ TubeShield, vraativ-TubeShield, TubeShield APK, YouTube ad blocker Android, SponsorBlock Android, background audio YouTube">
+  <meta name="author" content="vraativ">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://vraativ.github.io/vraativ-TubeShield/">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <meta name="theme-color" content="#0B0907" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FAF8F4" media="(prefers-color-scheme: light)">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TubeShield by vraativ">
+  <meta property="og:title" content="TubeShield by vraativ — Download Latest Android APK">
+  <meta property="og:description" content="Lightweight Android YouTube app with multi-layer ad blocking, SponsorBlock, background audio, and direct APK download.">
+  <meta property="og:url" content="https://vraativ.github.io/vraativ-TubeShield/">
+  <meta property="og:image" content="https://vraativ.github.io/vraativ-TubeShield/icon.svg">
+
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="TubeShield by vraativ — Android APK">
+  <meta name="twitter:description" content="Ad-free YouTube experience for Android with SponsorBlock, background audio, and gallery downloads.">
+  <meta name="twitter:image" content="https://vraativ.github.io/vraativ-TubeShield/icon.svg">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "TubeShield",
+    "alternateName": ["TubeShield by vraativ", "vraativ-TubeShield"],
+    "operatingSystem": "Android 7.0+",
+    "applicationCategory": "MultimediaApplication",
+    "url": "https://vraativ.github.io/vraativ-TubeShield/",
+    "downloadUrl": "https://github.com/vraativ/vraativ-TubeShield/releases/latest",
+    "softwareVersion": "1.0.49",
+    "author": {
+      "@type": "Person",
+      "name": "vraativ",
+      "url": "https://github.com/vraativ"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "description": "Lightweight Android YouTube client wrapper with multi-layer ad blocking, SponsorBlock integration, background audio playback, Shorts controls, and gallery video downloads."
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg-dark: #0A0806;
+      --bg-light: #FAF8F3;
+      --surface-dark: #15120D;
+      --surface-light: #FFFFFF;
+      --surface-2-dark: #1E1912;
+      --surface-2-light: #F2EEE6;
+      --border-dark: rgba(245, 197, 66, 0.22);
+      --border-light: rgba(161, 108, 10, 0.20);
+      --text-dark: #F7F3EA;
+      --text-light: #18140E;
+      --muted-dark: #BDB39F;
+      --muted-light: #5C5242;
+      --gold-dark: #F5C542;
+      --gold-light: #A66E08;
+      --gold-ink-dark: #110D06;
+      --gold-ink-light: #FFFFFF;
+      --glow-dark: rgba(245, 197, 66, 0.14);
+      --glow-light: rgba(201, 138, 18, 0.10);
+
+      --bg: var(--bg-dark);
+      --surface: var(--surface-dark);
+      --surface-2: var(--surface-2-dark);
+      --border: var(--border-dark);
+      --text: var(--text-dark);
+      --muted: var(--muted-dark);
+      --gold: var(--gold-dark);
+      --gold-ink: var(--gold-ink-dark);
+      --glow: var(--glow-dark);
+
+      color-scheme: dark light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      accent-color: var(--gold);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: var(--bg-light);
+        --surface: var(--surface-light);
+        --surface-2: var(--surface-2-light);
+        --border: var(--border-light);
+        --text: var(--text-light);
+        --muted: var(--muted-light);
+        --gold: var(--gold-light);
+        --gold-ink: var(--gold-ink-light);
+        --glow: var(--glow-light);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-2: light-dark(var(--surface-2-light), var(--surface-2-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --gold: light-dark(var(--gold-light), var(--gold-dark));
+        --gold-ink: light-dark(var(--gold-ink-light), var(--gold-ink-dark));
+        --glow: light-dark(var(--glow-light), var(--glow-dark));
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scrollbar-color: var(--gold) var(--surface);
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 80% 45% at 50% -10%, var(--glow), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100svh;
+    }
+
+    .wrap {
+      width: min(100% - 2rem, 980px);
+      margin-inline: auto;
+    }
+
+    header {
+      padding: 1.25rem 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      border-radius: 10px;
+      display: block;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 1.1rem;
+      font-size: 0.92rem;
+    }
+
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    nav a:hover,
+    nav a:focus-visible {
+      color: var(--gold);
+    }
+
+    .hero {
+      text-align: center;
+      padding: clamp(2.5rem, 6vw, 4.75rem) 0 2.5rem;
+    }
+
+    .hero-icon {
+      display: block;
+      margin: 0 auto 1.25rem;
+      border-radius: 26px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.32rem 0.85rem;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--gold);
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 1.1rem;
+    }
+
+    .dot {
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+      background: #10B981;
+      flex: none;
+    }
+
+    h1 {
+      margin: 0 auto;
+      max-width: 18ch;
+      font-size: clamp(2.1rem, 5.5vw, 3.5rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+    }
+
+    .lead {
+      margin: 1rem auto 0;
+      max-width: 58ch;
+      font-size: clamp(1rem, 2.2vw, 1.15rem);
+      color: var(--muted);
+    }
+
+    .actions {
+      margin-top: 2rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.85rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      padding: 0.9rem 1.5rem;
+      border-radius: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:focus-visible,
+    a:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 3px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #F8CE4E, #D99B16);
+      color: #140F05;
+      box-shadow: 0 10px 28px rgba(217, 155, 22, 0.28);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.94;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--gold);
+    }
+
+    .meta-row {
+      margin-top: 1.1rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem 1.1rem;
+    }
+
+    .meta-row strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .copy-feedback {
+      margin-top: 0.6rem;
+      min-height: 1.25rem;
+      font-size: 0.85rem;
+      color: #10B981;
+      font-weight: 600;
+    }
+
+    section {
+      padding: 2.25rem 0;
+    }
+
+    h2 {
+      margin: 0 0 1.25rem;
+      font-size: clamp(1.45rem, 3vw, 1.9rem);
+      letter-spacing: -0.02em;
+      text-align: center;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.25rem;
+    }
+
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.05rem;
+      color: var(--gold);
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .steps {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      counter-reset: step;
+    }
+
+    .steps li {
+      counter-increment: step;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.25rem;
+    }
+
+    .steps li::before {
+      content: counter(step);
+      display: inline-grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 0.92rem;
+      margin-bottom: 0.7rem;
+    }
+
+    .steps strong {
+      display: block;
+      margin-bottom: 0.3rem;
+      font-size: 1rem;
+    }
+
+    .steps span {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .faq {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.95rem 1.15rem;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    summary::after {
+      content: "+";
+      color: var(--gold);
+      font-size: 1.25rem;
+      line-height: 1;
+      flex: none;
+    }
+
+    details[open] summary::after {
+      content: "−";
+    }
+
+    details p {
+      margin: 0.7rem 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    footer {
+      margin-top: 2rem;
+      padding: 2rem 0 2.5rem;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    footer a {
+      color: var(--gold);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 560px) {
+      nav a.hide-sm {
+        display: none;
+      }
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./">
+        <img src="./icon.svg" alt="TubeShield icon" width="32" height="32">
+        <span>TubeShield</span>
+      </a>
+      <nav aria-label="Primary navigation">
+        <a class="hide-sm" href="#features">Features</a>
+        <a class="hide-sm" href="#install">Install</a>
+        <a class="hide-sm" href="#faq">FAQ</a>
+        <a href="https://github.com/vraativ/vraativ-TubeShield" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <img class="hero-icon" src="./icon.svg" alt="TubeShield by vraativ app icon" width="108" height="108" fetchpriority="high">
+        <div class="pill">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="version-badge">Latest APK · by vraativ</span>
+        </div>
+        <h1 id="hero-title">TubeShield by vraativ</h1>
+        <p class="lead">
+          A fast, lightweight Android YouTube app with multi-layer ad blocking, SponsorBlock,
+          background audio playback, Shorts controls, and direct gallery downloads.
+        </p>
+
+        <div class="actions">
+          <a id="download-btn" class="btn btn-primary" href="https://github.com/vraativ/vraativ-TubeShield/releases/latest" rel="noopener">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"/>
+              <path d="m7 10 5 5 5-5"/>
+              <path d="M5 21h14"/>
+            </svg>
+            <span id="download-label">Download Latest APK</span>
+          </a>
+          <button id="copy-link-btn" class="btn btn-secondary" type="button">
+            Copy Share Link
+          </button>
+          <a class="btn btn-secondary" href="https://github.com/vraativ/vraativ-TubeShield/releases" rel="noopener">
+            All Releases
+          </a>
+        </div>
+
+        <div class="meta-row" id="release-meta">
+          <span>Platform: <strong>Android 7.0+</strong></span>
+          <span id="meta-version">Version: <strong>v1.0.49</strong></span>
+          <span id="meta-size">Size: <strong>~7 MB</strong></span>
+          <span>Price: <strong>Free &amp; Open Source</strong></span>
+        </div>
+        <div id="copy-feedback" class="copy-feedback" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="features" aria-labelledby="features-title">
+        <h2 id="features-title">Key Features</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Multi-Layer Ad Blocking</h3>
+            <p>Blocks ad requests, tracking domains, banners, overlays, and pre-roll player ad metadata right inside WebView.</p>
+          </article>
+          <article class="card">
+            <h3>SponsorBlock Built-In</h3>
+            <p>Automatically skips sponsored segments, intros, outros, and self-promos using privacy-preserving hash-prefix lookups.</p>
+          </article>
+          <article class="card">
+            <h3>Background Audio</h3>
+            <p>Keep audio playing with the screen locked or app minimized via a media foreground service with Play/Pause/Stop controls.</p>
+          </article>
+          <article class="card">
+            <h3>Download to Gallery</h3>
+            <p>Capture available MP4/WebM streams and save videos straight into Movies/TubeShield with progress notifications.</p>
+          </article>
+          <article class="card">
+            <h3>Shorts Controls</h3>
+            <p>Toggle Shorts visibility completely or lock preferred Shorts video quality automatically while swiping.</p>
+          </article>
+          <article class="card">
+            <h3>Themes &amp; In-App Updates</h3>
+            <p>Switch cleanly between Light, Dark, and Gold themes with pinch-to-zoom playback and built-in GitHub release updates.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">How to Install (Android)</h2>
+        <ol class="steps">
+          <li>
+            <strong>Download APK</strong>
+            <span>Tap <b>Download Latest APK</b> above to save the signed TubeShield APK file from GitHub Releases.</span>
+          </li>
+          <li>
+            <strong>Allow Install</strong>
+            <span>Open the downloaded APK. If Android asks, enable <b>Install unknown apps</b> for your browser.</span>
+          </li>
+          <li>
+            <strong>Open &amp; Enjoy</strong>
+            <span>Launch TubeShield. Future updates can be installed directly from the TubeShield dashboard.</span>
+          </li>
+        </ol>
+      </section>
+
+      <section id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Frequently Asked Questions</h2>
+        <div class="faq">
+          <details name="faq" open>
+            <summary>How do I find this page again on Google?</summary>
+            <p>Search for <strong>vraativ tubeshield</strong> or bookmark <strong>vraativ.github.io/vraativ-TubeShield</strong>. You can also tap <strong>Copy Share Link</strong> above to send it directly to friends on WhatsApp.</p>
+          </details>
+          <details name="faq">
+            <summary>Does this button always download the newest version?</summary>
+            <p>Yes. This page checks GitHub Releases live and points directly to the latest signed TubeShield APK, with a permanent fallback link to the latest release page.</p>
+          </details>
+          <details name="faq">
+            <summary>Why isn't TubeShield on the Google Play Store?</summary>
+            <p>YouTube ad-blocker wrappers are not permitted on the Play Store, so official signed APKs are published directly through GitHub Releases.</p>
+          </details>
+          <details name="faq">
+            <summary>Which Android versions are supported?</summary>
+            <p>TubeShield supports Android 7.0 (API 24) and newer, including Android 15 devices.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Built by <a href="https://github.com/vraativ" rel="noopener">vraativ</a> ·
+        <a href="https://github.com/vraativ/vraativ-TubeShield" rel="noopener">Source Code</a> ·
+        <a href="https://github.com/vraativ/vraativ-TubeShield/releases/latest" rel="noopener">Latest Release</a>
+      </p>
+      <p>Unofficial YouTube client wrapper. Not affiliated with Google LLC or YouTube.</p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var REPO = "vraativ/vraativ-TubeShield";
+      var API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
+      var SHARE_URL = "https://vraativ.github.io/vraativ-TubeShield/";
+
+      var downloadBtn = document.getElementById("download-btn");
+      var downloadLabel = document.getElementById("download-label");
+      var versionBadge = document.getElementById("version-badge");
+      var metaVersion = document.getElementById("meta-version");
+      var metaSize = document.getElementById("meta-size");
+      var copyBtn = document.getElementById("copy-link-btn");
+      var copyFeedback = document.getElementById("copy-feedback");
+
+      function formatMb(bytes) {
+        if (!bytes || bytes <= 0) return "~7 MB";
+        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+      }
+
+      if (copyBtn) {
+        copyBtn.addEventListener("click", function () {
+          var finish = function (msg) {
+            if (!copyFeedback) return;
+            copyFeedback.textContent = msg;
+            window.setTimeout(function () {
+              if (copyFeedback.textContent === msg) copyFeedback.textContent = "";
+            }, 3000);
+          };
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(SHARE_URL).then(
+              function () { finish("Link copied: " + SHARE_URL); },
+              function () { finish(SHARE_URL); }
+            );
+          } else {
+            finish(SHARE_URL);
+          }
+        });
+      }
+
+      if (typeof fetch === "function") {
+        fetch(API_URL, { headers: { Accept: "application/vnd.github+json" } })
+          .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+          })
+          .then(function (release) {
+            if (!release || !release.tag_name) return;
+            var tag = release.tag_name;
+            var assets = Array.isArray(release.assets) ? release.assets : [];
+            var apk = null;
+            for (var i = 0; i < assets.length; i++) {
+              if (assets[i] && typeof assets[i].name === "string" && assets[i].name.toLowerCase().endsWith(".apk")) {
+                apk = assets[i];
+                break;
+              }
+            }
+            if (versionBadge) {
+              versionBadge.textContent = tag + " · Latest Official APK";
+            }
+            if (metaVersion) {
+              metaVersion.textContent = "";
+              metaVersion.appendChild(document.createTextNode("Version: "));
+              var vStrong = document.createElement("strong");
+              vStrong.textContent = tag;
+              metaVersion.appendChild(vStrong);
+            }
+            if (apk && downloadBtn && apk.browser_download_url) {
+              downloadBtn.setAttribute("href", apk.browser_download_url);
+              if (downloadLabel) {
+                downloadLabel.textContent = "Download APK (" + tag + ")";
+              }
+              if (metaSize) {
+                metaSize.textContent = "";
+                metaSize.appendChild(document.createTextNode("Size: "));
+                var sStrong = document.createElement("strong");
+                sStrong.textContent = formatMb(apk.size);
+                metaSize.appendChild(sStrong);
+              }
+            }
+          })
+          .catch(function () {
+            // Keep static fallback URL pointing to /releases/latest
+          });
+      }
+    })();
+  </script>
+</body>
+</html>
